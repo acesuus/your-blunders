@@ -1,7 +1,7 @@
 import { allGames, allPuzzles } from '../db'
 import { on } from '../events'
 import { recentGames } from '../insights'
-import { isDue, isSolved } from '../schedule'
+import { isSolved } from '../schedule'
 import type { GameRecord, Puzzle } from '../types'
 import { h, label, plural, screen } from './dom'
 
@@ -10,16 +10,15 @@ const shortDate = (at: number) => new Date(at).toLocaleDateString(undefined, { d
 /** Every blunder is a square, filled in once it's solved. */
 function solved(all: Puzzle[]): HTMLElement {
   const done = all.filter(isSolved).length
-  const due = all.filter((p) => isDue(p)).length
   const left = all.length - done
   const across = all.length <= 40 ? 10 : all.length <= 150 ? 15 : all.length <= 400 ? 20 : 30
   return h('section', { class: 'card solved-card' },
     h('h2', {}, h('span', { class: 'big' }, String(done)), ' ', h('span', { class: 'detail' }, `of ${plural(all.length, 'blunder')} solved`)),
     h('div', { class: 'squares', 'aria-hidden': 'true', style: `--across: ${across}` },
       ...all.map((_, i) => h('span', { class: i < done ? 'square filled' : 'square' }))),
-    due > 0
-      ? h('a', { class: 'button', href: '#puzzle' }, ...label('next', `Solve ${plural(due, 'puzzle')}`))
-      : h('p', { class: 'detail' }, left ? `${left} left` : 'All solved. Import more games after you play.'))
+    left > 0
+      ? h('a', { class: 'button', href: '#puzzle' }, ...label('next', `Solve ${plural(left, 'puzzle')}`))
+      : h('p', { class: 'detail' }, 'All solved. Add more games to get new puzzles.'))
 }
 
 function perGame(recent: { game: GameRecord; count: number }[]): HTMLElement {
@@ -43,7 +42,7 @@ export function progressScreen(): HTMLElement {
   async function render() {
     const [all, games] = await Promise.all([allPuzzles(), allGames()])
     const recent = recentGames(games, all)
-    const importLink = h('a', { class: 'button', href: '#import' }, ...label('import', 'Import games'))
+    const importLink = h('a', { class: 'button', href: '#import' }, ...label('import', all.length ? 'Add more games' : 'Import games'))
     if (!all.length) {
       content.replaceChildren(h('p', { class: 'lead' }, 'See how many blunders you’ve solved here once you have puzzles.'), importLink)
       return
@@ -52,14 +51,12 @@ export function progressScreen(): HTMLElement {
       solved(all),
       // Fewer games than this say nothing about how someone plays.
       ...(recent.length >= 3 ? [perGame(recent)] : []),
-      ...(all.some((p) => isDue(p)) ? [] : [importLink]),
+      ...(!all.every(isSolved) ? [] : [importLink]),
     )
   }
   on('data', render)
   on('reset', render)
   root.addEventListener('shown', render)
-  // An installed app can stay open past midnight.
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void render())
   void render()
   return root
 }

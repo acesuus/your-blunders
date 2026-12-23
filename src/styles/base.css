@@ -166,10 +166,6 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .square { aspect-ratio: 1; border: 1.5px solid var(--box); border-radius: 3px; }
 .square.filled { border-color: var(--tint); background: var(--tint); }
 
-/* Done for today */
-.recap { display: grid; justify-items: center; padding: 28px 0 24px; text-align: center; }
-.recap .hero-icon { margin: 0 0 8px; }
-.puzzle .recap .large-title { margin: 14px 0 4px; }
 .empty > .card { margin-bottom: 16px; }
 
 /* Puzzle: the task in the header, the board, whose turn it is or what happened, and the next step. */

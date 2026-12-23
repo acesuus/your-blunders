@@ -43,7 +43,7 @@ export interface Puzzle {
   winAfter: number
   /** 0 until solved on the first try. Older versions kept counting, so it can be above 1. */
   stage: number
-  /** Local calendar day, YYYY-MM-DD, from which an unsolved puzzle is asked. */
+  /** No longer used. Kept so backups work with older versions. */
   due: string
   /** Found an acceptable move at least once, retries included. See isSolved() for what counts. */
   solved: boolean

@@ -7,7 +7,7 @@ import { playUci } from '../chess'
 import { allGames, allPuzzles, savePuzzle } from '../db'
 import { emit, on } from '../events'
 import { SITE_NAME } from '../importer'
-import { isDue, isSolved, review, todaysReviews } from '../schedule'
+import { queue, review } from '../schedule'
 import { engine } from '../session'
 import type { Puzzle } from '../types'
 import { haptic } from '../platform'
@@ -45,8 +45,7 @@ export function puzzleScreen(): HTMLElement {
     loading = true
     const all = await allPuzzles()
     loading = false
-    const due = all.filter((p) => isDue(p)).sort((a, b) => a.due.localeCompare(b.due) || b.playedAt - a.playedAt || a.id.localeCompare(b.id))
-    puzzle = due[0] ?? null
+    puzzle = queue(all)[0] ?? null
     attempted = false
     play.hidden = !puzzle
     empty.hidden = Boolean(puzzle)
@@ -67,14 +66,12 @@ export function puzzleScreen(): HTMLElement {
       )
       return
     }
-    const { total, right } = todaysReviews(all)
     empty.replaceChildren(
       topBar('Puzzles'),
-      h('div', { class: 'recap' },
-        total ? h('span', { class: 'big', 'aria-hidden': 'true' }, `${right}/${total}`) : h('span', { class: 'hero-icon' }, icon('allDone')),
-        h('h1', { class: 'large-title' }, all.every(isSolved) ? 'All blunders solved' : 'Done for today'),
-        total > 0 && h('p', { class: 'detail' }, `${right} of ${total} right on the first try`)),
-      h('a', { class: 'button', href: '#import' }, ...label('import', 'Import more games')),
+      h('span', { class: 'hero-icon' }, icon('allDone')),
+      h('h1', { class: 'large-title' }, 'All solved'),
+      h('p', { class: 'lead' }, 'Add more games to get new puzzles. You can add as many as you like.'),
+      h('a', { class: 'button', href: '#import' }, ...label('import', 'Add more games')),
     )
   }
 
@@ -250,15 +247,16 @@ export function puzzleScreen(): HTMLElement {
     emit('data')
   }
 
-  const refreshIfIdle = () => {
-    if (!puzzle) void next()
-  }
-  on('data', refreshIfIdle)
+  on('data', async () => {
+    // A restored backup or another tab may have solved the puzzle on screen.
+    const open = puzzle
+    if (open && (phase !== 'ask' || queue(await allPuzzles()).some((p) => p.id === open.id))) return
+    if (puzzle === open) void next()
+  })
   on('reset', () => {
     puzzle = null
     void next()
   })
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refreshIfIdle())
   root.addEventListener('shown', () => {
     if (puzzle) drawBoard(puzzle)
     else void next()

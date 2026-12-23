@@ -7,7 +7,7 @@ import { registerSW } from 'virtual:pwa-register'
 import { allPuzzles } from './db'
 import { on } from './events'
 import { platform } from './platform'
-import { isDue } from './schedule'
+import { isSolved } from './schedule'
 import { h, toast } from './ui/dom'
 import { icon } from './ui/icons'
 import { importScreen } from './ui/import'
@@ -47,7 +47,7 @@ function syncStatusBar() {
 }
 
 async function start() {
-  const due = async () => (await allPuzzles()).filter((p) => isDue(p)).length
+  const due = async () => (await allPuzzles()).filter((p) => !isSolved(p)).length
   if (!tabIn(location.hash)) history.replaceState(null, '', (await due()) ? '#puzzle' : '#import')
 
   const screens: Record<Tab, HTMLElement> = { puzzle: puzzleScreen(), import: importScreen(), progress: progressScreen(), settings: settingsScreen() }
@@ -101,7 +101,7 @@ async function start() {
   const updateBadge = async () => {
     const n = await due()
     badge.hidden = !n
-    badge.replaceChildren(n > 99 ? '99+' : String(n), h('span', { class: 'sr-only' }, ' due'))
+    badge.replaceChildren(n > 99 ? '99+' : String(n), h('span', { class: 'sr-only' }, ' to solve'))
     // Shows on the app icon where the system allows it.
     void (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {})
   }

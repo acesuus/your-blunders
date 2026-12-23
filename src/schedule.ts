@@ -6,11 +6,6 @@ export function dayKey(date = new Date()): string {
   return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`
 }
 
-/** Calendar arithmetic, so daylight saving changes cannot shift the day. */
-export function addDays(date: Date, days: number): string {
-  return dayKey(new Date(date.getFullYear(), date.getMonth(), date.getDate() + days))
-}
-
 export function daysUntil(day: string, now = new Date()): number {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number]
   return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000)
@@ -19,15 +14,14 @@ export function daysUntil(day: string, now = new Date()): number {
 /** Right on the first try, once, is enough. A solved puzzle never comes back. */
 export const isSolved = (p: Puzzle) => p.stage > 0
 
-export const isDue = (p: Puzzle, now = new Date()) => !isSolved(p) && p.due <= dayKey(now)
-
-/** Applies the first try at a puzzle. Later tries on the same day must not call this. */
-export function review<T extends Puzzle>(p: T, correct: boolean, now = new Date()): T {
-  return { ...p, stage: correct ? 1 : 0, due: correct ? p.due : addDays(now, 1), lastReviewed: now.getTime() }
+/** Unsolved puzzles in the order to ask them: new ones first, then the ones tried longest ago. */
+export function queue(puzzles: Puzzle[]): Puzzle[] {
+  return puzzles
+    .filter((p) => !isSolved(p))
+    .sort((a, b) => (a.lastReviewed ?? 0) - (b.lastReviewed ?? 0) || b.playedAt - a.playedAt || a.id.localeCompare(b.id))
 }
 
-/** Puzzles tried today, and how many of them were solved. */
-export function todaysReviews(puzzles: Puzzle[], now = new Date()): { total: number; right: number } {
-  const today = puzzles.filter((p) => p.lastReviewed !== null && dayKey(new Date(p.lastReviewed)) === dayKey(now))
-  return { total: today.length, right: today.filter(isSolved).length }
+/** Applies the first try at a puzzle. Retries before moving on must not call this. */
+export function review<T extends Puzzle>(p: T, correct: boolean, now = new Date()): T {
+  return { ...p, stage: correct ? 1 : 0, lastReviewed: now.getTime() }
 }

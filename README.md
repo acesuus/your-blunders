@@ -1,6 +1,6 @@
 # Your Blunders
 
-A phone-first chess app that turns your own mistakes into puzzles. Enter a Lichess or Chess.com username and choose which games to check. Stockfish analyzes them on your device, and every blunder comes back as "You played X here. Find a better move." Solve one on the first try and it is done. Miss it and it returns tomorrow.
+A phone-first chess app that turns your own mistakes into puzzles. Enter a Lichess or Chess.com username and choose which games to check. Stockfish analyzes them on your device, and every blunder comes back as "You played X here. Find a better move." Solve one on the first try and it is done. Miss it and it goes to the back of the line.
 
 It is a static site: no backend, account, API key or paid service. Puzzles are stored only in your browser.
 
@@ -59,7 +59,7 @@ If you deploy without the workflow, set `VITE_SOURCE_URL` to your public reposit
 - Each of your moves gets a quick search (150 ms per position) before and after the move. Drops of 0.12 or more in win chance are searched again for 700 ms, and a puzzle is saved when the confirmed drop is at least 0.20.
 - Searches are limited by time, so a slower phone searches less deeply and results can differ between devices.
 - Import lists the latest 10 standard games. "Load older games" adds 10 more at a time, and up to 50 can be analyzed in one go. Nothing is saved for games that were not chosen.
-- A puzzle solved on the first try is done and never comes back. A wrong or revealed one returns tomorrow. Retries on the same day don't count.
+- A puzzle solved on the first try is done and never comes back. A wrong or revealed one goes to the back of the line. Retries before moving on don't count.
 - Requests go out one at a time, with a one-second pause between Chess.com monthly archives.
 - Lichess answers 404 both for unknown users and for clients it takes for crawlers, so the app checks the profile before saying a user does not exist.
 - The interface follows the device: iOS conventions on iPhone and iPad, Material 3 on Android and everything else. Both have light and dark themes. The markup is shared; the differences are in `src/styles/ios.css` and `src/styles/android.css`.
