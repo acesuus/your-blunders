@@ -67,6 +67,12 @@ describe('blunder detection', () => {
     expect(await findBlunders(game('e2e4'), e)).toEqual([])
     expect(e.calls).toEqual(['@150', 'e2e4@150', '@700', 'e2e4@700'])
   })
+  it('reports each move with the win chance around it', async () => {
+    const seen: unknown[] = []
+    const e = new FakeEngine({ 'e2e4 e7e5': [cp(30), 'g1f3'], 'e2e4 e7e5 d1h5': [cp(500), 'b8c6'] })
+    await findBlunders(game('e2e4 e7e5 d1h5'), e, { onCheck: (ply) => seen.push(ply), onMove: (done, total, m) => seen.push([done, total, m.ply, m.blunder, m.after < m.before]) })
+    expect(seen).toEqual([0, [1, 2, 0, false, false], 2, [2, 2, 2, true, true]])
+  })
   it("only analyzes the user's moves", async () => {
     const e = new FakeEngine({})
     await findBlunders(game('e2e4 e7e5 g1f3', 'b'), e)

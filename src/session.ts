@@ -1,10 +1,10 @@
 import { markChecked } from './accounts'
-import { findBlunders } from './analysis'
+import { findBlunders, type CheckedMove } from './analysis'
 import { finishGame, pendingGames, queueGames } from './db'
 import { Engine } from './engine'
 import { emit } from './events'
 import { gameSource, ImportError, type GameSource } from './importer'
-import type { GameRecord, Site } from './types'
+import type { GameRecord, Puzzle, Site } from './types'
 
 export const engine = new Engine()
 
@@ -14,14 +14,18 @@ export interface SessionState {
   games: number
   move: number
   moves: number
-  opponent: string
+  /** The game being analyzed, the move being checked, and the moves checked so far. */
+  current: GameRecord | null
+  ply: number
+  trace: CheckedMove[]
+  latest: Puzzle | null
   found: number
   notice: { kind: 'done' | 'info' | 'error'; text: string } | null
   /** Fetched games waiting for the user's choice. Nothing is saved until they choose. */
   list: { site: Site; username: string; games: GameRecord[]; more: boolean } | null
 }
 
-export const session: SessionState = { phase: 'idle', game: 0, games: 0, move: 0, moves: 0, opponent: '', found: 0, notice: null, list: null }
+export const session: SessionState = { phase: 'idle', game: 0, games: 0, move: 0, moves: 0, current: null, ply: -1, trace: [], latest: null, found: 0, notice: null, list: null }
 
 let listener = () => {}
 let source: GameSource | null = null
@@ -67,7 +71,9 @@ export function analyzeChosen(ids: ReadonlySet<string>) {
   const { list } = session
   if (!list || !ids.size) return
   run(async (signal) => {
-    update({ phase: 'analyzing', list: null })
+    // The first game is shown at once, so the screen doesn't change again a moment later.
+    const first = list.games.find((g) => ids.has(g.id)) ?? null
+    update({ phase: 'analyzing', list: null, current: first, game: 1, games: ids.size })
     source = null
     // Ask the browser not to evict puzzles when storage runs low. It may refuse, which is fine.
     void navigator.storage?.persist?.().catch(() => {})
@@ -110,21 +116,22 @@ function run(task: (signal: AbortSignal) => Promise<void>) {
     })
     .then(() => {
       controller = null
-      update({ phase: 'idle' })
+      update({ phase: 'idle', current: null, latest: null, trace: [] })
     })
 }
 
 async function analyze(games: GameRecord[], signal: AbortSignal) {
-  update({ phase: 'analyzing', games: games.length })
+  update({ phase: 'analyzing', games: games.length, game: 1, current: games[0] ?? null })
   const release = keepScreenOn()
   try {
     for (const [i, game] of games.entries()) {
       signal.throwIfAborted()
-      update({ game: i + 1, move: 0, moves: 0, opponent: game.opponent })
+      update({ game: i + 1, move: 0, moves: 0, current: game, ply: -1, trace: [] })
       const puzzles = await findBlunders(game, engine, {
         signal,
-        onMove: (move, moves) => update({ move, moves }),
-        onPuzzle: () => update({ found: session.found + 1 }),
+        onCheck: (ply) => update({ ply }),
+        onMove: (move, moves, checked) => update({ move, moves, trace: [...session.trace, checked] }),
+        onPuzzle: (latest) => update({ found: session.found + 1, latest }),
       })
       signal.throwIfAborted()
       await finishGame(game, puzzles)

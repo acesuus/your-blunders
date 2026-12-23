@@ -6,6 +6,7 @@ import { platform } from '../platform'
 import { dayKey, daysUntil } from '../schedule'
 import { onSession, resumeAnalysis, session, skipPending, startImport, stop } from '../session'
 import type { Site } from '../types'
+import { analyzingView } from './analyzing'
 import { h, label, plural, screen } from './dom'
 import { icon } from './icons'
 import { gamePicker } from './picker'
@@ -60,20 +61,13 @@ export function importScreen(): HTMLElement {
     startImport(site, name)
   }
 
-  const fill = h('span')
-  const bar = h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Analysis progress', 'aria-valuemin': 0, 'aria-valuemax': 100 }, fill)
-  const setBar = (done: number | null) => {
-    bar.classList.toggle('waiting', done === null)
-    fill.style.transform = done === null ? '' : `scaleX(${done})`
-    if (done === null) bar.removeAttribute('aria-valuenow')
-    else bar.setAttribute('aria-valuenow', String(Math.round(done * 100)))
-  }
-  const step = h('h2', { class: 'headline', 'aria-live': 'polite' })
-  const against = h('p', { class: 'detail' })
-  const detail = h('p', { class: 'detail' })
-  const count = h('p', { class: 'found' })
-  const stopButton = h('button', { class: 'button tonal', type: 'button', onclick: () => void stop() }, 'Stop')
-  const progress = h('section', { class: 'card', 'aria-label': 'Analysis' }, h('div', {}, step, against), bar, h('div', { class: 'between' }, detail, count), stopButton, h('p', { class: 'detail' }, 'Keep the app open. Finished games are saved as you go.'))
+  // While the games are being fetched there is nothing to show yet, only that it's working.
+  const stopFetch = h('button', { class: 'button tonal', type: 'button', onclick: () => void stop() }, 'Stop')
+  const fetching = h('section', { class: 'card', 'aria-label': 'Import' },
+    h('h2', { class: 'headline', role: 'status' }, 'Getting your games…'),
+    h('div', { class: 'progress waiting', 'aria-hidden': 'true' }, h('span')),
+    stopFetch)
+  const analyzing = analyzingView()
 
   const notice = h('div', { 'aria-live': 'polite' })
   const resume = h('div')
@@ -85,9 +79,10 @@ export function importScreen(): HTMLElement {
     step123('Solve them as puzzles', 'Missed ones come back tomorrow'))
   const list = h('div', { class: 'stack' })
   const picker = gamePicker()
-  const root = screen('Import', lead, notice, resume, progress, picker.root, list, intro, form)
+  const root = screen('Import', lead, notice, resume, fetching, analyzing.root, picker.root, list, intro, form)
   const heading = root.querySelector('h1')!
-  root.querySelector('.bar')!.append(picker.cancel)
+  const topBar = root.querySelector<HTMLElement>('.bar')!
+  topBar.append(picker.cancel)
 
   function openForm(open: boolean) {
     adding = open
@@ -121,7 +116,18 @@ export function importScreen(): HTMLElement {
     heading.textContent = picking ? picker.title() : first && !busy ? 'Learn from your blunders' : 'Import'
     lead.hidden = first && !busy && !picking
     lead.textContent = picking ? picker.lead() : busy || adding ? 'Turn the mistakes in your games into puzzles.' : 'Your saved accounts'
-    progress.hidden = !busy
+    const replaying = busy && Boolean(s.current)
+    const wasReplaying = !analyzing.root.hidden
+    analyzing.root.hidden = !replaying
+    topBar.hidden = heading.hidden = replaying
+    if (replaying) lead.hidden = true
+    fetching.hidden = !busy || replaying
+    stopFetch.disabled = s.phase === 'stopping'
+    analyzing.update()
+    if (replaying !== wasReplaying && !root.hidden) {
+      scrollTo(0, 0)
+      ;(replaying ? analyzing.title : heading).focus({ preventScroll: true })
+    }
     intro.hidden = busy || picking || !first
     form.hidden = busy || picking || !(first || adding)
     cancel.hidden = first
@@ -129,7 +135,6 @@ export function importScreen(): HTMLElement {
     // Until the stored games are read, it isn't known which of these to show.
     if (!accounts) heading.textContent = 'Import'
     if (!accounts) lead.hidden = intro.hidden = form.hidden = true
-    renderProgress()
     if (picking !== wasPicking && !root.hidden) {
       scrollTo(0, 0)
       heading.focus({ preventScroll: true })
@@ -158,26 +163,6 @@ export function importScreen(): HTMLElement {
     )
   }
 
-  function renderProgress() {
-    const s = session
-    stopButton.disabled = s.phase === 'stopping'
-    stopButton.textContent = s.phase === 'stopping' ? 'Stopping…' : 'Stop'
-    if (s.games) {
-      setText(step, `Game ${s.game} of ${s.games}`)
-      against.textContent = `vs ${s.opponent}`
-      setBar((Math.max(s.game - 1, 0) + (s.moves ? s.move / s.moves : 0)) / s.games)
-      detail.textContent = s.moves ? `Move ${s.move} of ${s.moves}` : 'Starting the engine…'
-      count.classList.toggle('none', !s.found)
-      count.textContent = s.found ? `${plural(s.found, 'blunder')} found` : 'No blunders yet'
-    } else {
-      setText(step, 'Getting your games…')
-      against.textContent = ''
-      setBar(null)
-      detail.textContent = ''
-      count.textContent = ''
-    }
-  }
-
   async function load() {
     const games = await allGames()
     analyzed = new Set(games.filter((g) => g.status === 'done').map((g) => g.id))
@@ -191,6 +176,8 @@ export function importScreen(): HTMLElement {
     const busy = session.phase !== 'idle'
     const ended = wasBusy && !busy
     wasBusy = busy
+    // Moves arrive several times a second, and only the replay changes with them.
+    if (busy && session.current && !analyzing.root.hidden) return analyzing.update()
     if (!ended) return busy || !session.list ? render() : undefined
     // After an error the form stays open, so a mistyped name can be corrected.
     if (session.notice?.kind !== 'error') adding = false
@@ -204,15 +191,10 @@ export function importScreen(): HTMLElement {
     input.value = ''
     void load()
   })
-  root.addEventListener('shown', () => session.phase === 'idle' && void load())
+  root.addEventListener('shown', () => (session.phase === 'idle' ? void load() : analyzing.refresh()))
   heading.tabIndex = -1
-  picker.root.hidden = true
+  picker.root.hidden = analyzing.root.hidden = true
   render()
   void load()
   return root
-}
-
-/** Avoids repeating the same text to screen readers on every move. */
-function setText(el: HTMLElement, text: string) {
-  if (el.textContent !== text) el.textContent = text
 }

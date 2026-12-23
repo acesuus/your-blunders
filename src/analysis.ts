@@ -8,10 +8,20 @@ import type { GameRecord, Puzzle } from './types'
 export const QUICK_MS = 150
 export const CONFIRM_MS = 700
 
+/** The user's win chance (0 to 1) before and after one of their moves. */
+export interface CheckedMove {
+  ply: number
+  before: number
+  after: number
+  blunder: boolean
+}
+
 export interface AnalysisHooks {
   signal?: AbortSignal
-  onMove?: (done: number, total: number) => void
-  onPuzzle?: () => void
+  /** Before a move of the user's is checked. */
+  onCheck?: (ply: number) => void
+  onMove?: (done: number, total: number, move: CheckedMove) => void
+  onPuzzle?: (puzzle: Puzzle) => void
 }
 
 /** Checks each of the user's moves and returns a puzzle for every confirmed blunder. */
@@ -30,6 +40,8 @@ export async function findBlunders(game: GameRecord, engine: Evaluator, hooks: A
     if (!mine) continue
 
     hooks.signal?.throwIfAborted()
+    hooks.onCheck?.(ply)
+    const checked: CheckedMove = { ply, before: 1, after: 1, blunder: false }
     const history = game.moves.slice(0, ply)
     const finished = finishedWinChance(chess)
 
@@ -47,11 +59,13 @@ export async function findBlunders(game: GameRecord, engine: Evaluator, hooks: A
     // Checkmate is never a mistake.
     if (finished !== 1) {
       const quick = await compare(QUICK_MS)
+      Object.assign(checked, { before: quick.winBefore, after: quick.winAfter })
       if (isCandidate(quick.winBefore, quick.winAfter)) {
         const sure = await compare(CONFIRM_MS)
+        Object.assign(checked, { before: sure.winBefore, after: sure.winAfter })
         const best = sure.best !== uci && isBlunder(sure.winBefore, sure.winAfter) ? playUci(new Chess(fen), sure.best) : null
         if (best) {
-          puzzles.push({
+          const puzzle: Puzzle = {
             id: `${game.id}:${ply}`,
             gameId: game.id,
             site: game.site,
@@ -71,12 +85,14 @@ export async function findBlunders(game: GameRecord, engine: Evaluator, hooks: A
             due: dayKey(),
             solved: false,
             lastReviewed: null,
-          })
-          hooks.onPuzzle?.()
+          }
+          puzzles.push(puzzle)
+          checked.blunder = true
+          hooks.onPuzzle?.(puzzle)
         }
       }
     }
-    hooks.onMove?.(++done, total)
+    hooks.onMove?.(++done, total, checked)
   }
   return puzzles
 }

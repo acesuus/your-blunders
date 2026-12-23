@@ -5,7 +5,7 @@
   --danger: #ba1a1a; --danger-bg: #ffdad6; --on-danger-bg: #7a0008; --badge: #ba1a1a; --on-badge: #fff;
   --outline: #707972; --line: #c0c9c0; --track-bg: #d0e8d7; --bar-scrolled: #eaefe9; --inverse: #2c322d; --on-inverse: #edf2eb; --inverse-tint: #8dd5ac;
   --focus: #1f6a4a;
-  --bar: 64px; --nav-space: 72px; --puzzle-bar: 64px; --puzzle-chrome: 258px; --week-later: #a9cbb6; --box: #404943; --task: 1.375rem; --headline: 1.125rem; --detail: 0.875rem; --strong: 500; --card-radius: 16px; --track: 4px;
+  --bar: 64px; --nav-space: 72px; --puzzle-bar: 64px; --puzzle-chrome: 258px; --analysis-chrome: 310px; --week-later: #a9cbb6; --box: #404943; --task: 1.375rem; --headline: 1.125rem; --detail: 0.875rem; --strong: 500; --card-radius: 16px; --track: 4px;
   font: 400 1rem/1.5 Roboto, 'Google Sans Text', system-ui, sans-serif;
   overscroll-behavior-y: contain;
 }
