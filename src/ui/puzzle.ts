@@ -6,6 +6,7 @@ import { judge } from '../analysis'
 import { playUci } from '../chess'
 import { allGames, allPuzzles, savePuzzle } from '../db'
 import { emit, on } from '../events'
+import { Explainer } from '../explain'
 import { SITE_NAME } from '../importer'
 import { queue, review } from '../schedule'
 import { engine } from '../session'
@@ -22,6 +23,7 @@ export function puzzleScreen(): HTMLElement {
   /** Only the first attempt at a puzzle counts. */
   let attempted = false
   let tried = ''
+  let triedUci = ''
   let failure = ''
   let ground: Api | null = null
   let loading = false
@@ -30,12 +32,16 @@ export function puzzleScreen(): HTMLElement {
   const gameLink = h('a', { class: 'icon-button', target: '_blank', rel: 'noopener noreferrer' }, icon('external'))
   const board = h('div', { class: 'board' })
   const feedback = h('div', { class: 'feedback', role: 'status' })
+  const why = h('div', { class: 'why', 'aria-live': 'polite' })
   const actions = h('div', { class: 'actions' })
+  const explainer = new Explainer(engine)
+  /** Changes with every phase, so a late explanation is dropped. */
+  let turn = 0
   const play = h(
     'div',
     { class: 'play' },
     h('div', { class: 'bar inline' }, title, gameLink),
-    board, feedback, actions,
+    board, feedback, why, actions,
   )
   const empty = h('div', { class: 'empty' })
   const root = h('section', { class: 'screen puzzle' }, play, empty)
@@ -85,6 +91,33 @@ export function puzzleScreen(): HTMLElement {
     feedback.replaceChildren(...message(p))
     actions.replaceChildren(...buttons())
     drawBoard(p)
+    void explain(p)
+  }
+
+  /** Says why, once the engine has worked it out. The verdict above never waits for this. */
+  async function explain(p: Puzzle) {
+    const mine = ++turn
+    why.replaceChildren()
+    why.style.minHeight = ''
+    play.style.removeProperty('--why')
+    if (phase !== 'wrong' && phase !== 'solved' && phase !== 'revealed') return
+    why.append(h('p', { class: 'detail' }, 'Working out why…'))
+    // Room for the usual two or four lines, so the board changes size once and not again when the text arrives.
+    const lines = phase === 'wrong' ? 2 : 4
+    makeRoom(lines)
+    const reasons = await explainer.explain(p, phase === 'revealed' ? null : triedUci, phase === 'solved').catch(() => [])
+    if (mine !== turn) return
+    why.replaceChildren(...reasons.map((r) => h('p', {}, h('strong', {}, r.move), ` ${r.text}`)))
+    makeRoom(lines)
+  }
+
+  /** On a short screen the board gives up some of its size to the explanation. */
+  function makeRoom(lines: number) {
+    why.style.minHeight = ''
+    const line = parseFloat(getComputedStyle(why).lineHeight) || 21
+    const height = Math.max(why.offsetHeight, lines * line + 18)
+    why.style.minHeight = `${height}px`
+    play.style.setProperty('--why', `${height}px`)
   }
 
   /** One row under the board: a mark and what happened. */
@@ -216,6 +249,7 @@ export function puzzleScreen(): HTMLElement {
   async function attempt(move: Move) {
     const p = puzzle!
     tried = move.san
+    triedUci = move.lan
     setPhase('checking')
     let correct: boolean
     try {

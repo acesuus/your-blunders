@@ -178,7 +178,7 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .played strong { font-weight: 700; color: var(--blunder); white-space: nowrap; }
 .task { font-size: var(--task); line-height: 1.2; font-weight: var(--strong); }
 /* Edge to edge, but shrinks on short screens so the main button is never behind the tab bar. */
-.board { --size: min(100vw, 480px, max(var(--board-min, 248px), calc(100svh - var(--puzzle-chrome) - var(--safe-top) - var(--safe-bottom)))); position: relative; width: var(--size); height: var(--size); margin-inline: calc(50% - var(--size) / 2); }
+.board { --size: min(100vw, 480px, max(var(--board-min, 248px), calc(100svh - var(--puzzle-chrome) - var(--why, 0px) - var(--safe-top) - var(--safe-bottom)))); position: relative; width: var(--size); height: var(--size); margin-inline: calc(50% - var(--size) / 2); }
 .feedback { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 6px 0; }
 .result { flex: 1; min-width: 0; }
 .turn, .mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; }
@@ -189,6 +189,12 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .revealed .mark { background: var(--tonal); color: var(--on-tonal); }
 .feedback.solved .headline { color: var(--tint-text); }
 .feedback.wrong .headline, .feedback.error .headline { color: var(--danger); }
+.play { --board-min: 200px; }
+.why { display: grid; align-content: start; gap: 6px; font-size: var(--detail); line-height: 1.4; }
+.why:not(:empty) { padding: 0 0 12px; }
+/* The button stays in reach when an explanation is longer than the screen. */
+.puzzle .actions { position: sticky; z-index: 4; bottom: calc(var(--nav-space) + var(--safe-bottom)); margin: 0 -16px; padding: 0 16px; background: var(--bg); }
+.puzzle .actions::after { content: ''; position: absolute; z-index: -1; inset: 100% 0 auto; height: calc(var(--nav-space) + var(--safe-bottom)); background: var(--bg); }
 .actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
 .actions .button { padding-inline: 8px; }
 

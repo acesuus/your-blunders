@@ -51,6 +51,7 @@ If you deploy without the workflow, set `VITE_SOURCE_URL` to your public reposit
 | Score perspective and thresholds | `src/score.ts` |
 | Blunder detection and answer checking | `src/analysis.ts` |
 | When a puzzle is asked | `src/schedule.ts` |
+| Why a move is good or bad | `src/explain.ts` |
 | IndexedDB storage, backup | `src/db.ts`, `src/backup.ts` |
 | Screens | `src/ui/` |
 | Platform detection, install prompt | `src/platform.ts` |
@@ -59,6 +60,7 @@ If you deploy without the workflow, set `VITE_SOURCE_URL` to your public reposit
 - Each of your moves gets a quick search (150 ms per position) before and after the move. Drops of 0.12 or more in win chance are searched again for 700 ms, and a puzzle is saved when the confirmed drop is at least 0.20.
 - Searches are limited by time, so a slower phone searches less deeply and results can differ between devices.
 - Import lists the latest 10 standard games. "Load older games" adds 10 more at a time, and up to 50 can be analyzed in one go. Nothing is saved for games that were not chosen.
+- Explanations are written from the moves Stockfish expects next: checkmates, pieces won or lost, attacks and pieces saved. When none of those apply, they give your win chance.
 - A puzzle solved on the first try is done and never comes back. A wrong or revealed one goes to the back of the line. Retries before moving on don't count.
 - Requests go out one at a time, with a one-second pause between Chess.com monthly archives.
 - Lichess answers 404 both for unknown users and for clients it takes for crawlers, so the app checks the profile before saying a user does not exist.

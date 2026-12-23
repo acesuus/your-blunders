@@ -3,6 +3,8 @@ import { parseInfoScore, type Score } from './score'
 export interface Evaluation {
   score: Score
   best: string
+  /** The moves the engine expects next, starting with `best`. */
+  line?: string[]
 }
 
 export interface Evaluator {
@@ -70,13 +72,17 @@ export class Engine implements Evaluator {
       await this.command(['isready'], 'readyok', BOOT_TIMEOUT)
     }
     let score: Score | null = null
+    let expected: string[] = []
     const position = moves.length ? `position startpos moves ${moves.join(' ')}` : 'position startpos'
     const reply = await this.command([position, `go movetime ${ms}`], 'bestmove', ms + REPLY_GRACE, (line) => {
-      score = parseInfoScore(line) ?? score
+      const next = parseInfoScore(line)
+      if (!next) return
+      score = next
+      expected = line.split(' pv ')[1]?.trim().split(' ') ?? []
     })
     const best = reply.split(' ')[1]
     if (!score || !best || best === '(none)') throw new Error('The chess engine gave no result.')
-    return { score, best }
+    return { score, best, line: expected }
   }
 
   private command(lines: string[], until: string, timeout: number, onLine?: (line: string) => void): Promise<string> {
