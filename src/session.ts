@@ -1,0 +1,128 @@
+import { findBlunders } from './analysis'
+import { addGames, finishGame, pendingGames } from './db'
+import { Engine } from './engine'
+import { emit } from './events'
+import { fetchLatestGames, ImportError, SITE_NAME } from './importer'
+import type { Site } from './types'
+
+export const engine = new Engine()
+
+export interface SessionState {
+  phase: 'idle' | 'fetching' | 'analyzing' | 'stopping'
+  game: number
+  games: number
+  move: number
+  moves: number
+  opponent: string
+  found: number
+  notice: { kind: 'done' | 'info' | 'error'; text: string } | null
+}
+
+export const session: SessionState = { phase: 'idle', game: 0, games: 0, move: 0, moves: 0, opponent: '', found: 0, notice: null }
+
+let listener = () => {}
+let controller: AbortController | null = null
+let running: Promise<void> = Promise.resolve()
+
+export const onSession = (fn: () => void) => void (listener = fn)
+
+function update(patch: Partial<SessionState>) {
+  Object.assign(session, patch)
+  listener()
+}
+
+export function startImport(site: Site, username: string) {
+  run(async (signal) => {
+    update({ phase: 'fetching' })
+    const games = await fetchLatestGames(site, username, { signal })
+    // Ask the browser not to evict puzzles when storage runs low. It may refuse, which is fine.
+    void navigator.storage?.persist?.().catch(() => {})
+    await addGames(games)
+    emit('data')
+    if (!(await pendingGames()).length) {
+      const which = games.length === 1 ? 'Your only game' : `Your latest ${games.length} games`
+      update({ notice: { kind: 'info', text: `${which} on ${SITE_NAME[site]} ${games.length === 1 ? 'is' : 'are'} already analyzed. Play some more, then come back.` } })
+      return
+    }
+    await analyzePending(signal)
+  })
+}
+
+export const resumeAnalysis = () => run(analyzePending)
+
+/** Resolves once the current search has ended and nothing more will be saved. */
+export function stop(): Promise<void> {
+  if (controller) {
+    controller.abort()
+    update({ phase: 'stopping' })
+  }
+  return running
+}
+
+function run(task: (signal: AbortSignal) => Promise<void>) {
+  if (controller) return
+  const { signal } = (controller = new AbortController())
+  Object.assign(session, { game: 0, games: 0, move: 0, moves: 0, found: 0, notice: null })
+  running = task(signal)
+    .catch((error: unknown) => {
+      if (signal.aborted) {
+        update({ notice: { kind: 'info', text: 'Stopped. Finished games are saved.' } })
+      } else {
+        if (!(error instanceof ImportError)) console.error(error)
+        const text = error instanceof ImportError ? error.message : `Analysis stopped early. ${(error as Error).message} Finished games are saved.`
+        update({ notice: { kind: 'error', text } })
+      }
+    })
+    .then(() => {
+      controller = null
+      update({ phase: 'idle' })
+    })
+}
+
+async function analyzePending(signal: AbortSignal) {
+  const games = await pendingGames()
+  update({ phase: 'analyzing', games: games.length })
+  const release = keepScreenOn()
+  try {
+    for (const [i, game] of games.entries()) {
+      signal.throwIfAborted()
+      update({ game: i + 1, move: 0, moves: 0, opponent: game.opponent })
+      const puzzles = await findBlunders(game, engine, {
+        signal,
+        onMove: (move, moves) => update({ move, moves }),
+        onPuzzle: () => update({ found: session.found + 1 }),
+      })
+      signal.throwIfAborted()
+      await finishGame(game, puzzles)
+      emit('data')
+    }
+  } finally {
+    release()
+  }
+  const n = session.found
+  const result = n === 0 ? 'No blunders found. Nicely played.' : n === 1 ? '1 blunder is now a puzzle.' : `${n} blunders are now puzzles.`
+  update({ notice: { kind: 'done', text: `${games.length === 1 ? '1 game' : `${games.length} games`} analyzed. ${result}` } })
+}
+
+/** Analysis takes minutes, and a locked phone suspends the engine. */
+function keepScreenOn(): () => void {
+  let lock: WakeLockSentinel | null = null
+  let active = true
+  const acquire = async () => {
+    if (!active || document.visibilityState !== 'visible') return
+    try {
+      const next = await navigator.wakeLock?.request('screen')
+      if (active) lock = next ?? null
+      else void next?.release()
+    } catch {
+      // Refused, for example in low power mode. Analysis still works while the screen is on.
+    }
+  }
+  void acquire()
+  document.addEventListener('visibilitychange', acquire)
+  return () => {
+    active = false
+    document.removeEventListener('visibilitychange', acquire)
+    void lock?.release()
+  }
+}

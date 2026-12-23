@@ -1,0 +1,100 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it, vi } from 'vitest'
+import { pgnToUci } from '../src/chess'
+import { fetchLatestGames, normalizeUsername, parseChessComGames, parseLichessGames } from '../src/importer'
+
+const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8')
+const lichess = fixture('lichess-games.ndjson')
+const month = JSON.parse(fixture('chesscom-month.json'))
+const pause = async () => {}
+
+/** Answers from a url-suffix table and records call order and overlap. */
+function fakeFetch(routes: Record<string, [number, string]>) {
+  const calls: string[] = []
+  let active = 0
+  const f = (async (input: string) => {
+    expect(++active).toBe(1)
+    calls.push(input)
+    await new Promise((r) => setTimeout(r, 1))
+    active--
+    const hit = Object.entries(routes).find(([k]) => input.includes(k))
+    if (!hit) throw new TypeError('Failed to fetch')
+    return new Response(hit[1][1], { status: hit[1][0] })
+  }) as unknown as typeof fetch
+  return { f, calls }
+}
+
+describe('PGN parsing', () => {
+  it('reads castling, en passant, promotion, comments and variations', () => {
+    const pgn = '[Event "x"]\n[Result "*"]\n\n1. e4 {[%clk 0:01:00]} Nf6 2. e5 (2. Nc3 e5) 2... d5 3. exd6 e6 4. dxc7 Bd6 5. Nf3 O-O 6. cxb8=N *'
+    expect(pgnToUci(pgn)).toEqual(['e2e4', 'g8f6', 'e4e5', 'd7d5', 'e5d6', 'e7e6', 'd6c7', 'f8d6', 'g1f3', 'e8g8', 'c7b8n'])
+  })
+  it('rejects variants and custom start positions', () => {
+    expect(pgnToUci('[Variant "Atomic"]\n\n1. e4 *')).toBeNull()
+    expect(pgnToUci('[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 *')).toBeNull()
+  })
+})
+
+describe('Lichess', () => {
+  it('parses saved games and skips variants', () => {
+    const games = parseLichessGames(lichess, 'Thibault')
+    expect(games).toHaveLength(3)
+    expect(games[0]).toMatchObject({ id: 'lichess:S31fbFY9:b', color: 'b', opponent: 'opponent1', url: 'https://lichess.org/S31fbFY9' })
+    expect(games[0]!.moves.slice(0, 3)).toEqual(['e2e4', 'c7c5', 'c2c3'])
+    expect(games[1]!.color).toBe('w')
+  })
+  it('asks for 10 games as ndjson', async () => {
+    const { f, calls } = fakeFetch({ '/api/games/user/': [200, lichess] })
+    expect(await fetchLatestGames('lichess', ' @thibault ', { fetch: f })).toHaveLength(3)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toContain('/thibault?max=10&')
+  })
+  it('tells an unknown user apart from a refused browser', async () => {
+    const gone = fakeFetch({ '/games/user/': [404, ''], '/api/user/': [404, ''] })
+    await expect(fetchLatestGames('lichess', 'nobody', { fetch: gone.f })).rejects.toMatchObject({ code: 'unknown-user' })
+    const refused = fakeFetch({ '/games/user/': [404, ''], '/api/user/': [200, '{"id":"x"}'] })
+    await expect(fetchLatestGames('lichess', 'somebody', { fetch: refused.f })).rejects.toMatchObject({ code: 'blocked' })
+  })
+})
+
+describe('Chess.com', () => {
+  it('parses a saved month, newest first, without variants', () => {
+    const games = parseChessComGames(month, 'Erik')
+    expect(games).toHaveLength(10)
+    expect(games.every((g, i) => i === 0 || g.playedAt <= games[i - 1]!.playedAt)).toBe(true)
+    expect(games.every((g) => g.opponent.startsWith('opponent'))).toBe(true)
+  })
+  it('reads months from newest to oldest and stops at 10 games', async () => {
+    const base = 'https://api.chess.com/pub/player/erik/games/'
+    const { f, calls } = fakeFetch({
+      archives: [200, JSON.stringify({ archives: ['2026/09', '2026/10', '2026/11', '2026/12'].map((m) => base + m) })],
+      '2026/12': [200, JSON.stringify({ games: month.games.slice(-3) })],
+      '2026/11': [200, JSON.stringify({ games: [] })],
+      '2026/10': [200, JSON.stringify({ games: month.games.slice(0, -3) })],
+    })
+    const waits = vi.fn(pause)
+    expect(await fetchLatestGames('chesscom', 'Erik', { fetch: f, pause: waits })).toHaveLength(10)
+    expect(calls.map((c) => c.replace(base, ''))).toEqual(['archives', '2026/12', '2026/11', '2026/10'])
+    expect(waits).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('messages', () => {
+  const code = (site: 'lichess' | 'chesscom', routes: Record<string, [number, string]>) =>
+    fetchLatestGames(site, 'erik', { fetch: fakeFetch(routes).f, pause }).then(() => 'ok', (e) => e.code)
+  it('covers each failure', async () => {
+    expect(await code('lichess', { '/games/': [200, ''] })).toBe('no-games')
+    expect(await code('chesscom', { archives: [200, '{"archives":[]}'] })).toBe('no-games')
+    expect(await code('chesscom', { archives: [404, '{}'] })).toBe('unknown-user')
+    expect(await code('chesscom', { archives: [403, ''] })).toBe('blocked')
+    expect(await code('lichess', { '/games/': [429, ''] })).toBe('rate-limit')
+    expect(await code('lichess', { '/games/': [503, ''] })).toBe('server')
+    expect(await code('lichess', {})).toBe('unreachable')
+    vi.stubGlobal('navigator', { onLine: false })
+    expect(await code('lichess', {})).toBe('offline')
+    vi.unstubAllGlobals()
+  })
+  it('rejects names that cannot exist', () => {
+    expect(() => normalizeUsername('../x')).toThrow()
+  })
+})
