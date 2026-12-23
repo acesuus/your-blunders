@@ -28,7 +28,7 @@ export const label = (name: IconName, text: string): Node[] => {
   return name === 'next' ? [words, icon(name)] : [icon(name), words]
 }
 
-export const topBar = (title: string) => h('div', { class: 'bar', 'aria-hidden': 'true' }, h('div', { class: 'bar-text' }, h('span', { class: 'bar-title' }, title)))
+export const topBar = (title: string) => h('div', { class: 'bar' }, h('div', { class: 'bar-text', 'aria-hidden': 'true' }, h('span', { class: 'bar-title' }, title)))
 
 /** A titled group of rows: an inset grouped list on iOS, a Material list on Android. */
 export function group(title: string, footer: string, ...rows: Child[]): HTMLElement {

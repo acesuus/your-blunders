@@ -71,10 +71,16 @@ export function analyzeChosen(ids: ReadonlySet<string>) {
     source = null
     // Ask the browser not to evict puzzles when storage runs low. It may refuse, which is fine.
     void navigator.storage?.persist?.().catch(() => {})
-    const queued = await queueGames(list.games.filter((g) => ids.has(g.id)), list.games.filter((g) => !ids.has(g.id)).map((g) => g.id))
+    const queued = await queueGames(list.games.filter((g) => ids.has(g.id)))
     emit('data')
     await analyze(queued, signal)
   })
+}
+
+/** Empties the queue. The games stay on the site and can be chosen again. */
+export async function skipPending() {
+  await queueGames([], (await pendingGames()).map((g) => g.id))
+  emit('data')
 }
 
 export const resumeAnalysis = () => run(async (signal) => analyze(await pendingGames(), signal))

@@ -4,7 +4,7 @@ import { on } from '../events'
 import { normalizeUsername, SITE_NAME } from '../importer'
 import { platform } from '../platform'
 import { dayKey, daysUntil } from '../schedule'
-import { onSession, resumeAnalysis, session, startImport, stop } from '../session'
+import { onSession, resumeAnalysis, session, skipPending, startImport, stop } from '../session'
 import type { Site } from '../types'
 import { h, label, plural, screen } from './dom'
 import { icon } from './icons'
@@ -87,6 +87,7 @@ export function importScreen(): HTMLElement {
   const picker = gamePicker()
   const root = screen('Import', lead, notice, resume, progress, picker.root, list, intro, form)
   const heading = root.querySelector('h1')!
+  root.querySelector('.bar')!.append(picker.cancel)
 
   function openForm(open: boolean) {
     adding = open
@@ -117,7 +118,7 @@ export function importScreen(): HTMLElement {
     const wasPicking = !picker.root.hidden
     picker.root.hidden = !picking
     picker.update(analyzed)
-    heading.textContent = picking ? picker.title : first && !busy ? 'Learn from your blunders' : 'Import'
+    heading.textContent = picking ? picker.title() : first && !busy ? 'Learn from your blunders' : 'Import'
     lead.hidden = first && !busy && !picking
     lead.textContent = picking ? picker.lead() : busy || adding ? 'Turn the mistakes in your games into puzzles.' : 'Your saved accounts'
     progress.hidden = !busy
@@ -145,7 +146,8 @@ export function importScreen(): HTMLElement {
     if (pending && !busy && !picking && !adding) {
       resume.append(
         h('div', { class: 'card notice info' }, h('p', {}, `${plural(pending, 'game')} still to analyze. This works offline.`),
-          h('button', { class: 'button tonal', type: 'button', onclick: resumeAnalysis }, 'Continue analysis')),
+          h('button', { class: 'button tonal', type: 'button', onclick: resumeAnalysis }, 'Continue analysis'),
+          h('button', { class: 'button plain', type: 'button', onclick: () => void skipPending() }, `Skip ${pending === 1 ? 'it' : 'them'}`)),
       )
     }
     // One main button at a time: after an import that is "Solve puzzles".

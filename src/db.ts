@@ -29,7 +29,7 @@ export async function pendingGames(): Promise<GameRecord[]> {
 
 /**
  * Queues the chosen games for analysis and returns them. Games already analyzed are left alone,
- * and games the user turned down leave the queue.
+ * and unfinished games in `declined` leave the queue.
  */
 export async function queueGames(chosen: GameRecord[], declined: string[] = []): Promise<GameRecord[]> {
   const tx = (await db()).transaction('games', 'readwrite')

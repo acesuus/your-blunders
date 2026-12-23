@@ -103,9 +103,15 @@ interface LichessGame {
   id: string
   variant: string
   createdAt: number
+  status?: string
+  speed?: string
   pgn?: string
   players: Record<'white' | 'black', { user?: { id: string; name: string }; aiLevel?: number }>
 }
+
+/** Only the endings each site states plainly. Lichess reports most draws without a reason. */
+const LICHESS_ENDINGS: Record<string, string> = { mate: 'checkmate', resign: 'resignation', outoftime: 'time', stalemate: 'stalemate' }
+const LICHESS_SPEEDS: Record<string, string> = { ultraBullet: 'ultrabullet' }
 
 export function parseLichessGames(ndjson: string, username: string): GameRecord[] {
   const me = username.toLowerCase()
@@ -128,11 +134,18 @@ export function parseLichessGames(ndjson: string, username: string): GameRecord[
       playedAt: g.createdAt,
       url: `https://lichess.org/${g.id}`,
       moves,
-      result: resultFor(g.pgn, color),
+      ...lichessDetails(g, color),
       status: 'pending',
     })
   }
   return out
+}
+
+function lichessDetails(g: LichessGame, color: 'w' | 'b'): Pick<GameRecord, 'result' | 'ending' | 'speed'> {
+  const result = resultFor(g.pgn!, color)
+  // Running out of time can also be a draw, and "Draw on time" would only confuse.
+  const ending = result === 'draw' && g.status === 'outoftime' ? undefined : LICHESS_ENDINGS[g.status ?? '']
+  return { result, ending, speed: LICHESS_SPEEDS[g.speed ?? ''] ?? g.speed }
 }
 
 function lichessPages(name: string): Step {
@@ -167,14 +180,20 @@ async function fromLichess(name: string, before: number | null, options: ImportO
 
 // ---------- Chess.com ----------
 
+const CHESSCOM_ENDINGS: Record<string, string> = {
+  checkmated: 'checkmate', resigned: 'resignation', timeout: 'time', abandoned: 'abandonment', stalemate: 'stalemate', agreed: 'agreement',
+  repetition: 'repetition', insufficient: 'insufficient material', '50move': 'the 50-move rule',
+}
+
 interface ChessComGame {
   url: string
   pgn?: string
   rules: string
   end_time: number
   uuid?: string
-  white: { username: string }
-  black: { username: string }
+  time_class?: string
+  white: { username: string; result?: string }
+  black: { username: string; result?: string }
 }
 
 /** Takes up to `limit` usable games off the front of the queue. A month can hold thousands, so the rest wait. */
@@ -198,6 +217,9 @@ export function takeChessComGames(queue: ChessComGame[], username: string, limit
       url: g.url,
       moves,
       result: resultFor(g.pgn, color),
+      // The side that didn't win carries the reason, and in a draw both do.
+      ending: CHESSCOM_ENDINGS[(g.white.result === 'win' ? g.black : g.white).result ?? ''],
+      speed: g.time_class,
       status: 'pending',
     })
   }

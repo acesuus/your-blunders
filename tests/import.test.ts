@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { pgnToUci } from '../src/chess'
 import { gameSource, normalizeUsername, parseLichessGames, takeChessComGames, type ImportOptions } from '../src/importer'
+import { outcome } from '../src/outcome'
 
 const fetchLatestGames = async (site: 'lichess' | 'chesscom', name: string, options: ImportOptions) => gameSource(site, name).next(options)
 
@@ -45,6 +46,8 @@ describe('Lichess', () => {
     expect(games[0]!.moves.slice(0, 3)).toEqual(['e2e4', 'c7c5', 'c2c3'])
     expect(games[1]!.color).toBe('w')
     expect(games.map((g) => g.result)).toEqual(['draw', 'win', 'loss'])
+    expect(games.map(outcome)).toEqual(['Draw', 'Won by resignation', 'Lost by checkmate'])
+    expect(games[0]!.speed).toBe('rapid')
   })
   it('asks for 10 games as ndjson', async () => {
     const { f, calls } = fakeFetch({ '/api/games/user/': [200, lichess] })
@@ -66,6 +69,7 @@ describe('Chess.com', () => {
     expect(games).toHaveLength(10)
     expect(games.every((g, i) => i === 0 || g.playedAt <= games[i - 1]!.playedAt)).toBe(true)
     expect(games.every((g) => g.opponent.startsWith('opponent'))).toBe(true)
+    expect(games.every((g) => /^(Won|Lost|Draw) (by|on) \w/.test(outcome(g)))).toBe(true)
   })
   it('reads months from newest to oldest and stops at 10 games', async () => {
     const base = 'https://api.chess.com/pub/player/erik/games/'

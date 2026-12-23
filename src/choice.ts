@@ -11,6 +11,6 @@ export function chooseAll(games: GameRecord[], done: ReadonlySet<string>): Set<s
 /** After older games load, "everything" stays everything, and a hand-made choice stays as it was. */
 export function chooseAfterLoading(chosen: ReadonlySet<string>, before: GameRecord[], after: GameRecord[], done: ReadonlySet<string>): Set<string> {
   const all = chooseAll(before, done)
-  const hadAll = chosen.size === all.size && [...all].every((id) => chosen.has(id))
+  const hadAll = chosen.size > 0 && chosen.size === all.size && [...all].every((id) => chosen.has(id))
   return hadAll ? chooseAll(after, done) : new Set(chosen)
 }

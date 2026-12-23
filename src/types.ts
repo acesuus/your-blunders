@@ -15,6 +15,10 @@ export interface GameRecord {
   moves: string[]
   /** For the player. Missing when the site doesn't say. */
   result?: 'win' | 'loss' | 'draw'
+  /** How it ended, in words that fit after "by" or "on", such as "checkmate" or "time". */
+  ending?: string
+  /** Such as "blitz". */
+  speed?: string
   status: 'pending' | 'done'
 }
 

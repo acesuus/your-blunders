@@ -108,28 +108,36 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .button.plain { background: none; color: var(--tint-text); }
 
 /* Game list */
-.picker > .between { align-items: center; min-height: 48px; }
-.picker .text-button { padding: 0 12px; margin-right: -12px; }
-.pick { cursor: pointer; }
-.pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
-.pick:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: -3px; }
+.mini-board { position: relative; flex: none; display: block; overflow: hidden; aspect-ratio: 1; border-radius: 6px; background: repeating-conic-gradient(var(--square-dark) 0 25%, var(--square-light) 0 50%) 0 0 / 25% 25%; }
+.mini-board > * { position: absolute; width: 12.5%; height: 12.5%; }
+.mark-square { background: rgba(240, 196, 50, 0.55); }
+.last-game { display: grid; grid-template-columns: minmax(120px, 42%) minmax(0, 1fr); align-items: center; gap: 16px; margin-bottom: 16px; }
+.outcome { margin-bottom: 6px; font-size: 1.375rem; line-height: 1.2; font-weight: var(--strong); }
+.last-game .detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker > .between { align-items: center; min-height: 48px; margin-top: 20px; }
+.picker .between .text-button { padding: 0 12px; margin-right: -12px; }
+.screen > .bar > .bar-action { position: absolute; right: 4px; bottom: 0; min-width: 48px; min-height: var(--bar); padding: 0 12px; }
+.pick { position: relative; display: flex; align-items: center; gap: 14px; padding: 8px 0; cursor: pointer; }
+.pick .mini-board { width: 76px; }
+.pick input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.pick:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
 .pick:has(:disabled) { cursor: default; }
-.tick { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--box); color: transparent; }
+.opponent { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.detail.lost { color: var(--danger); }
+.tick { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid var(--box); border-radius: 50%; color: transparent; }
 .tick .icon { width: 18px; height: 18px; }
-.pick :checked + .tick { border-color: var(--tint); background: var(--tint); color: var(--on-tint); }
+.pick :checked ~ .tick { border-color: var(--tint); background: var(--tint); color: var(--on-tint); }
 .pick:not(.analyzed):has(:disabled) .tick { opacity: 0.4; }
 .analyzed .tick { border-color: transparent; color: var(--tint-text); }
-.analyzed .opponent { color: var(--text-2); }
-.opponent { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.game-result { flex: none; font-size: var(--detail); color: var(--text-2); }
-.game-result.loss { color: var(--danger); font-weight: 600; }
+.analyzed .mini-board { opacity: 0.5; }
+.analyzed .opponent { color: var(--text-2); font-weight: 400; }
 .picker > .tonal, .picker > .end, .picker .notice { margin-top: 12px; }
+.picker > .last-game + .button { margin-top: 0; }
 .picker .end { text-align: center; }
 .button[aria-disabled='true'] { opacity: 0.6; }
-/* Stays in reach however long the list gets. */
-.picker-actions { position: sticky; z-index: 4; bottom: calc(var(--nav-space) + var(--safe-bottom)); display: grid; grid-template-columns: auto 1fr; gap: 8px; margin: 4px -16px 0; padding: 12px 16px; background: linear-gradient(transparent, var(--bg) 12px); }
+/* Appears once a game is ticked, and stays in reach however long the list gets. */
+.picker-actions { position: sticky; z-index: 4; bottom: calc(var(--nav-space) + var(--safe-bottom)); margin: 4px -16px 0; padding: 12px 16px; background: linear-gradient(transparent, var(--bg) 12px); }
 .picker-actions::after { content: ''; position: absolute; inset: 100% 0 auto; height: calc(var(--nav-space) + var(--safe-bottom)); background: var(--bg); }
-.picker-actions:has(> [hidden]) { grid-template-columns: 1fr; }
 
 /* Progress */
 .due { grid-template-columns: 1fr auto; align-items: center; }
