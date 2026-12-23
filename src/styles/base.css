@@ -94,7 +94,6 @@ main {
 .big { font-size: 4.25rem; line-height: 1; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .stack { display: grid; gap: 12px; }
 .stack .lead { margin-bottom: 12px; }
-.card.tight { gap: 0; }
 ol, ul { margin: 0; padding: 0; list-style: none; }
 
 /* Import */
@@ -157,14 +156,32 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .analyzing .keep-open { margin-top: 8px; font-size: 0.8125rem; text-align: center; }
 
 /* Progress */
-.due { grid-template-columns: 1fr auto; align-items: center; }
+.due { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; }
 .due .big, .due .detail { display: block; }
+.due h2 { font-weight: 400; }
 .due .button { min-width: 112px; }
-.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; text-align: center; font-size: 0.8125rem; color: var(--text-2); }
-.week li { display: grid; align-content: end; gap: 4px; min-width: 0; }
-.week .count { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
-.column { height: max(3px, calc(var(--part) * 88px)); border-radius: 6px; background: var(--week-later); }
-.week li:first-child .column { background: var(--tint); }
+.bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; text-align: center; font-size: 0.8125rem; color: var(--text-2); }
+.bars li { position: relative; display: grid; align-content: end; justify-items: center; gap: 4px; min-width: 0; }
+.bars .count { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.column { width: 100%; max-width: 28px; height: max(2px, calc(var(--part) * 64px)); border-radius: 4px 4px 0 0; background: var(--tint); }
+/* Lets "Today" keep clear of its neighbour on the narrowest phones */
+.week { gap: 6px; font-size: min(0.8125rem, 3.5vw); }
+.week li:not(:first-child) .column { background: var(--week-later); }
+.ends { margin-top: 6px; font-size: 0.8125rem; color: var(--text-2); }
+.squares { display: grid; grid-template-columns: repeat(var(--across), 1fr); gap: 3px; }
+.square { aspect-ratio: 1; border-radius: 3px; }
+.square.learned { background: var(--tint); }
+.square.learning { background: var(--week-later); }
+.square.new { border: 1.5px solid var(--box); }
+.key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.8125rem; color: var(--text-2); }
+.key li { display: flex; align-items: center; gap: 6px; }
+.key .square { width: 14px; }
+.key strong { color: var(--text); }
+.missed { display: grid; gap: 4px; }
+.missed-game { display: flex; align-items: center; gap: 14px; padding: 6px 0; color: var(--text); text-decoration: none; }
+.missed-game .mini-board { width: 76px; }
+.missed-game .opponent + .detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.missed-game > .icon { flex: none; width: 20px; height: 20px; color: var(--text-2); }
 
 /* Done for today */
 .recap { display: grid; justify-items: center; padding: 28px 0 24px; text-align: center; }
