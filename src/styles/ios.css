@@ -5,7 +5,7 @@
   --danger: #c4001a; --danger-bg: #fde3e4; --on-danger-bg: #8c0012; --badge: #d70015; --on-badge: #fff;
   --line: rgba(60, 60, 67, 0.29); --track-bg: #dcdce1; --glass: rgba(255, 255, 255, 0.78); --glass-line: rgba(0, 0, 0, 0.08); --pressed: #e2e2e7;
   --focus: #0a5fd6; --segment: #e3e3e8; --thumb: #fff;
-  --bar: 44px; --nav-space: 86px; --puzzle-bar: 62px; --puzzle-chrome: 266px; --week-later: #b3cfc0; --task: 1.375rem; --headline: 1.0625rem; --detail: 0.9375rem; --strong: 600; --card-radius: 24px; --track: 6px;
+  --bar: 44px; --nav-space: 86px; --puzzle-bar: 62px; --puzzle-chrome: 266px; --week-later: #b3cfc0; --box: #8a8a8f; --task: 1.375rem; --headline: 1.0625rem; --detail: 0.9375rem; --strong: 600; --card-radius: 24px; --track: 6px;
   font: 400 17px/1.35 -apple-system, system-ui, 'Helvetica Neue', sans-serif;
   letter-spacing: -0.01em;
 }
@@ -15,7 +15,7 @@
     --tint: #4cc38a; --on-tint: #00210f; --tint-text: #5bcf98; --tonal: #1d3a2c; --on-tonal: #8fe3b8;
     --danger: #ff6b64; --danger-bg: #3d1214; --on-danger-bg: #ffb3ae; --badge: #ff453a; --on-badge: #000;
     --line: rgba(84, 84, 88, 0.65); --track-bg: #3a3a3c; --glass: rgba(38, 38, 40, 0.78); --glass-line: rgba(255, 255, 255, 0.14); --pressed: #2c2c2e;
-    --focus: #6cb0ff; --week-later: #2f6b4d; --segment: #1c1c1e; --thumb: #636366;
+    --focus: #6cb0ff; --week-later: #2f6b4d; --box: #7c7c82; --segment: #1c1c1e; --thumb: #636366;
   }
 }
 /* Follows the reader's text size setting on iPhone. */
@@ -57,13 +57,15 @@
   .group h2 { padding: 0 16px 8px; font-size: 1.0625rem; font-weight: 600; }
   .rows { overflow: hidden; border-radius: var(--card-radius); background: var(--card); }
   .row { min-height: 52px; padding: 8px 16px; }
-  .row + .row::before { content: ''; position: absolute; top: 0; left: 16px; right: 16px; border-top: 0.5px solid var(--line); }
+  li + li .row::before, .row + .row::before { content: ''; position: absolute; top: 0; left: 16px; right: 16px; border-top: 0.5px solid var(--line); }
   .glyph { width: 30px; height: 30px; border-radius: 8px; color: #fff; background: #68686e; }
   .glyph .icon { width: 19px; height: 19px; }
   .glyph-install, .glyph-upload, .glyph-restore { background: #1f6f4a; }
   .glyph-trash { background: #d70015; }
   .glyph-engine { background: #0a5fd6; }
   .row + .row::before { left: 58px; }
+  li + li .row::before { left: 52px; }
+  .tick { border-radius: 50%; border-width: 1.5px; }
   .chevron .icon { width: 17px; height: 17px; }
 
   .alert { padding: 22px 16px 16px; border-radius: 34px; }

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createBackup, parseBackup } from '../src/backup'
-import { addGames, allGames, allPuzzles, deleteAll, finishGame, mergeBackup, pendingGames, savePuzzle } from '../src/db'
+import { allGames, allPuzzles, deleteAll, finishGame, mergeBackup, pendingGames, queueGames, savePuzzle } from '../src/db'
 import type { GameRecord, Puzzle } from '../src/types'
 
 const game: GameRecord = {
@@ -18,11 +18,19 @@ beforeEach(deleteAll)
 
 describe('storage', () => {
   it('skips games that are already stored and finishes games atomically', async () => {
-    expect(await addGames([game])).toBe(1)
+    expect(await queueGames([game])).toEqual([game])
     await finishGame(game, [puzzle])
-    expect(await addGames([game])).toBe(0)
+    expect(await queueGames([game], [game.id])).toEqual([])
+    expect(await allGames()).toHaveLength(1)
     expect(await pendingGames()).toEqual([])
     expect(await allPuzzles()).toEqual([puzzle])
+  })
+  it('drops games the user turned down, but only unfinished ones', async () => {
+    const other = { ...game, id: 'lichess:def:w' }
+    await queueGames([game, other])
+    await finishGame(game, [])
+    await queueGames([], [game.id, other.id])
+    expect((await allGames()).map((g) => g.id)).toEqual([game.id])
   })
   it('round-trips a backup and keeps the newer review', async () => {
     const newer = { ...puzzle, stage: 2, lastReviewed: 100 }

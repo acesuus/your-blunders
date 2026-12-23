@@ -8,12 +8,14 @@ import { onSession, resumeAnalysis, session, startImport, stop } from '../sessio
 import type { Site } from '../types'
 import { h, label, plural, screen } from './dom'
 import { icon } from './icons'
+import { gamePicker } from './picker'
 
 export function importScreen(): HTMLElement {
   const saved = loadLastUser()
   /** Null until the stored games have been read. */
   let accounts: Account[] | null = null
   let pending = 0
+  let analyzed: ReadonlySet<string> = new Set()
   /** The form is open to add one more account. */
   let adding = false
 
@@ -78,11 +80,12 @@ export function importScreen(): HTMLElement {
   const lead = h('p', { class: 'lead' })
   const step123 = (title: string, detail: string) => h('li', {}, h('div', {}, h('p', { class: 'headline' }, title), h('p', { class: 'detail' }, detail)))
   const intro = h('ol', { class: 'card steps' },
-    step123('Pick your site', 'We fetch your latest 10 games'),
+    step123('Choose your games', 'One, a few or a whole batch'),
     step123('Stockfish finds your blunders', 'On this device, in a few minutes'),
     step123('Solve them as puzzles', 'Missed ones come back tomorrow'))
   const list = h('div', { class: 'stack' })
-  const root = screen('Import', lead, notice, resume, progress, list, intro, form)
+  const picker = gamePicker()
+  const root = screen('Import', lead, notice, resume, progress, picker.root, list, intro, form)
   const heading = root.querySelector('h1')!
 
   function openForm(open: boolean) {
@@ -108,29 +111,38 @@ export function importScreen(): HTMLElement {
 
   function render() {
     const s = session
-    const busy = s.phase !== 'idle'
+    const picking = Boolean(s.list)
+    const busy = s.phase !== 'idle' && !picking
     const first = !accounts?.length
-    heading.textContent = first && !busy ? 'Learn from your blunders' : 'Import'
-    lead.hidden = first && !busy
-    lead.textContent = busy || adding ? 'Turn the mistakes in your latest 10 games into puzzles.' : 'Your saved accounts'
+    const wasPicking = !picker.root.hidden
+    picker.root.hidden = !picking
+    picker.update(analyzed)
+    heading.textContent = picking ? picker.title : first && !busy ? 'Learn from your blunders' : 'Import'
+    lead.hidden = first && !busy && !picking
+    lead.textContent = picking ? picker.lead() : busy || adding ? 'Turn the mistakes in your games into puzzles.' : 'Your saved accounts'
     progress.hidden = !busy
-    intro.hidden = busy || !first
-    form.hidden = busy || !(first || adding)
+    intro.hidden = busy || picking || !first
+    form.hidden = busy || picking || !(first || adding)
     cancel.hidden = first
-    list.hidden = busy || first || adding
+    list.hidden = busy || picking || first || adding
     // Until the stored games are read, it isn't known which of these to show.
     if (!accounts) heading.textContent = 'Import'
     if (!accounts) lead.hidden = intro.hidden = form.hidden = true
     renderProgress()
+    if (picking !== wasPicking && !root.hidden) {
+      scrollTo(0, 0)
+      heading.focus({ preventScroll: true })
+    }
 
     notice.replaceChildren()
-    if (s.notice && !busy) {
+    // The game list shows its own errors, next to the button that caused them.
+    if (s.notice && !busy && !picking) {
       notice.append(
         h('div', { class: `card notice ${s.notice.kind}` }, h('div', { class: 'notice-text' }, icon(s.notice.kind === 'error' ? 'alert' : s.notice.kind === 'done' ? 'solved' : 'info'), h('p', {}, s.notice.text)), s.found > 0 && h('a', { class: 'button', href: '#puzzle' }, ...label('next', 'Solve puzzles'))),
       )
     }
     resume.replaceChildren()
-    if (pending && !busy && !adding) {
+    if (pending && !busy && !picking && !adding) {
       resume.append(
         h('div', { class: 'card notice info' }, h('p', {}, `${plural(pending, 'game')} still to analyze. This works offline.`),
           h('button', { class: 'button tonal', type: 'button', onclick: resumeAnalysis }, 'Continue analysis')),
@@ -166,6 +178,7 @@ export function importScreen(): HTMLElement {
 
   async function load() {
     const games = await allGames()
+    analyzed = new Set(games.filter((g) => g.status === 'done').map((g) => g.id))
     pending = games.filter((g) => g.status === 'pending').length
     accounts = accountsIn(games, loadChecked())
     if (session.phase === 'idle') render()
@@ -176,7 +189,7 @@ export function importScreen(): HTMLElement {
     const busy = session.phase !== 'idle'
     const ended = wasBusy && !busy
     wasBusy = busy
-    if (!ended) return busy ? render() : undefined
+    if (!ended) return busy || !session.list ? render() : undefined
     // After an error the form stays open, so a mistyped name can be corrected.
     if (session.notice?.kind !== 'error') adding = false
     void load()
@@ -184,11 +197,14 @@ export function importScreen(): HTMLElement {
   on('data', () => session.phase === 'idle' && void load())
   on('reset', () => {
     session.notice = null
+    session.list = null
     adding = false
     input.value = ''
     void load()
   })
   root.addEventListener('shown', () => session.phase === 'idle' && void load())
+  heading.tabIndex = -1
+  picker.root.hidden = true
   render()
   void load()
   return root

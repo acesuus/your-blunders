@@ -1,10 +1,10 @@
 import { markChecked } from './accounts'
 import { findBlunders } from './analysis'
-import { addGames, finishGame, pendingGames } from './db'
+import { finishGame, pendingGames, queueGames } from './db'
 import { Engine } from './engine'
 import { emit } from './events'
-import { fetchLatestGames, ImportError, SITE_NAME } from './importer'
-import type { Site } from './types'
+import { gameSource, ImportError, type GameSource } from './importer'
+import type { GameRecord, Site } from './types'
 
 export const engine = new Engine()
 
@@ -17,11 +17,14 @@ export interface SessionState {
   opponent: string
   found: number
   notice: { kind: 'done' | 'info' | 'error'; text: string } | null
+  /** Fetched games waiting for the user's choice. Nothing is saved until they choose. */
+  list: { site: Site; username: string; games: GameRecord[]; more: boolean } | null
 }
 
-export const session: SessionState = { phase: 'idle', game: 0, games: 0, move: 0, moves: 0, opponent: '', found: 0, notice: null }
+export const session: SessionState = { phase: 'idle', game: 0, games: 0, move: 0, moves: 0, opponent: '', found: 0, notice: null, list: null }
 
 let listener = () => {}
+let source: GameSource | null = null
 let controller: AbortController | null = null
 let running: Promise<void> = Promise.resolve()
 
@@ -32,25 +35,49 @@ function update(patch: Partial<SessionState>) {
   listener()
 }
 
+/** Fetches the latest games for the user to choose from. */
 export function startImport(site: Site, username: string) {
   run(async (signal) => {
-    update({ phase: 'fetching' })
-    const games = await fetchLatestGames(site, username, { signal })
-    // Ask the browser not to evict puzzles when storage runs low. It may refuse, which is fine.
-    void navigator.storage?.persist?.().catch(() => {})
-    await addGames(games)
+    update({ phase: 'fetching', list: null })
+    source = gameSource(site, username)
+    const games = await source.next({ signal })
     markChecked(site, username)
-    emit('data')
-    if (!(await pendingGames()).length) {
-      const which = games.length === 1 ? 'Your only game' : `Your latest ${games.length} games`
-      update({ notice: { kind: 'info', text: `${which} on ${SITE_NAME[site]} ${games.length === 1 ? 'is' : 'are'} already analyzed. Play some more, then come back.` } })
-      return
-    }
-    await analyzePending(signal)
+    update({ list: { site, username, games, more: !source.exhausted } })
   })
 }
 
-export const resumeAnalysis = () => run(analyzePending)
+export function loadOlder() {
+  const { list } = session
+  if (!list || !source) return
+  const from = source
+  run(async (signal) => {
+    update({ phase: 'fetching' })
+    const games = await from.next({ signal })
+    update({ list: { ...list, games: [...list.games, ...games], more: !from.exhausted } })
+  })
+}
+
+export async function closeList() {
+  await stop()
+  source = null
+  update({ list: null, notice: null })
+}
+
+export function analyzeChosen(ids: ReadonlySet<string>) {
+  const { list } = session
+  if (!list || !ids.size) return
+  run(async (signal) => {
+    update({ phase: 'analyzing', list: null })
+    source = null
+    // Ask the browser not to evict puzzles when storage runs low. It may refuse, which is fine.
+    void navigator.storage?.persist?.().catch(() => {})
+    const queued = await queueGames(list.games.filter((g) => ids.has(g.id)), list.games.filter((g) => !ids.has(g.id)).map((g) => g.id))
+    emit('data')
+    await analyze(queued, signal)
+  })
+}
+
+export const resumeAnalysis = () => run(async (signal) => analyze(await pendingGames(), signal))
 
 /** Resolves once the current search has ended and nothing more will be saved. */
 export function stop(): Promise<void> {
@@ -81,8 +108,7 @@ function run(task: (signal: AbortSignal) => Promise<void>) {
     })
 }
 
-async function analyzePending(signal: AbortSignal) {
-  const games = await pendingGames()
+async function analyze(games: GameRecord[], signal: AbortSignal) {
   update({ phase: 'analyzing', games: games.length })
   const release = keepScreenOn()
   try {

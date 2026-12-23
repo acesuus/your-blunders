@@ -13,6 +13,8 @@ export interface GameRecord {
   url: string
   /** Moves in UCI notation, from the standard starting position. */
   moves: string[]
+  /** For the player. Missing when the site doesn't say. */
+  result?: 'win' | 'loss' | 'draw'
   status: 'pending' | 'done'
 }
 

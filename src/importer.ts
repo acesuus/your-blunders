@@ -1,8 +1,9 @@
 import { isGameUrl, pgnToUci } from './chess'
 import type { GameRecord, Site } from './types'
 
-export const MAX_GAMES = 10
-const ARCHIVE_PAUSE_MS = 1000
+/** Games shown at a time. */
+export const PAGE = 10
+const PAUSE_MS = 1000
 const LICHESS_PERFS = 'ultraBullet,bullet,blitz,rapid,classical,correspondence'
 export const SITE_NAME: Record<Site, string> = { lichess: 'Lichess', chesscom: 'Chess.com' }
 
@@ -30,14 +31,42 @@ export function normalizeUsername(raw: string): string {
   return name
 }
 
-/** Fetches the latest standard games. Requests are strictly one at a time. */
-export async function fetchLatestGames(site: Site, rawName: string, options: ImportOptions = {}): Promise<GameRecord[]> {
+export interface GameSource {
+  /** The next 10 standard games, newest first. Fewer or none when they run out. */
+  next(options?: ImportOptions): Promise<GameRecord[]>
+  readonly exhausted: boolean
+}
+
+/** One request's worth of games. `null` means there is nothing older. */
+type Step = (options: ImportOptions) => Promise<GameRecord[] | null>
+
+/** Pages back through a player's games. Requests are strictly one at a time. */
+export function gameSource(site: Site, rawName: string): GameSource {
   const name = normalizeUsername(rawName)
-  const games = site === 'lichess' ? await fromLichess(name, options) : await fromChessCom(name, options)
-  if (!games.length) {
-    throw new ImportError('no-games', `${name} has no finished standard games on ${SITE_NAME[site]} yet.`)
+  const step = site === 'lichess' ? lichessPages(name) : chessComPages(name)
+  // Kept between calls, so a failed request loses nothing and can be tried again.
+  const ready: GameRecord[] = []
+  const seen = new Set<string>()
+  let ended = false
+  return {
+    get exhausted() {
+      return ended && !ready.length
+    },
+    async next(options = {}) {
+      while (!ended && ready.length < PAGE) {
+        const games = await step(options)
+        if (!games) ended = true
+        else for (const g of games) if (!seen.has(g.id)) ready.push((seen.add(g.id), g))
+      }
+      if (!seen.size) throw new ImportError('no-games', `${name} has no finished standard games on ${SITE_NAME[site]} yet.`)
+      return ready.splice(0, PAGE)
+    },
   }
-  return games
+}
+
+async function pauseBetween({ pause = wait, signal }: ImportOptions) {
+  await pause(PAUSE_MS)
+  signal?.throwIfAborted()
 }
 
 async function request(site: Site, url: string, { signal, fetch: f = fetch }: ImportOptions, accept: string): Promise<Response> {
@@ -99,16 +128,34 @@ export function parseLichessGames(ndjson: string, username: string): GameRecord[
       playedAt: g.createdAt,
       url: `https://lichess.org/${g.id}`,
       moves,
+      result: resultFor(g.pgn, color),
       status: 'pending',
     })
   }
   return out
 }
 
-async function fromLichess(name: string, options: ImportOptions): Promise<GameRecord[]> {
-  const url = `https://lichess.org/api/games/user/${encodeURIComponent(name)}?max=${MAX_GAMES}&pgnInJson=true&perfType=${LICHESS_PERFS}`
+function lichessPages(name: string): Step {
+  /** Creation time of the oldest game received. */
+  let oldest: number | null = null
+  let last = false
+  return async (options) => {
+    if (last) return null
+    if (oldest !== null) await pauseBetween(options)
+    const ndjson = await fromLichess(name, oldest, options)
+    const times = ndjson.split('\n').filter((l) => l.trim()).map((l) => (JSON.parse(l) as LichessGame).createdAt)
+    // Counts every game received, because unusable ones are left out of the parsed list.
+    if (times.length < PAGE) last = true
+    if (times.length) oldest = Math.min(...times)
+    return parseLichessGames(ndjson, name)
+  }
+}
+
+async function fromLichess(name: string, before: number | null, options: ImportOptions): Promise<string> {
+  const until = before === null ? '' : `&until=${before - 1}`
+  const url = `https://lichess.org/api/games/user/${encodeURIComponent(name)}?max=${PAGE}${until}&pgnInJson=true&perfType=${LICHESS_PERFS}`
   const res = await request('lichess', url, options, 'application/x-ndjson')
-  if (res.status !== 404) return parseLichessGames(await res.text(), name)
+  if (res.status !== 404) return res.text()
 
   // Lichess also answers 404 here when it takes the client for a crawler, so check the user exists.
   const user = await request('lichess', `https://lichess.org/api/user/${encodeURIComponent(name)}`, options, 'application/json')
@@ -130,11 +177,12 @@ interface ChessComGame {
   black: { username: string }
 }
 
-/** Parses one monthly archive, newest game first. */
-export function parseChessComGames(archive: { games?: ChessComGame[] }, username: string): GameRecord[] {
+/** Takes up to `limit` usable games off the front of the queue. A month can hold thousands, so the rest wait. */
+export function takeChessComGames(queue: ChessComGame[], username: string, limit = PAGE): GameRecord[] {
   const me = username.toLowerCase()
   const out: GameRecord[] = []
-  for (const g of [...(archive.games ?? [])].sort((a, b) => b.end_time - a.end_time)) {
+  while (queue.length && out.length < limit) {
+    const g = queue.shift()!
     if (g.rules !== 'chess' || !g.pgn || !isGameUrl(g.url, 'chesscom')) continue
     const color = g.white.username.toLowerCase() === me ? 'w' : g.black.username.toLowerCase() === me ? 'b' : null
     if (!color) continue
@@ -149,31 +197,43 @@ export function parseChessComGames(archive: { games?: ChessComGame[] }, username
       playedAt: g.end_time * 1000,
       url: g.url,
       moves,
+      result: resultFor(g.pgn, color),
       status: 'pending',
     })
-    if (out.length === MAX_GAMES) break
   }
   return out
 }
 
-async function fromChessCom(name: string, options: ImportOptions): Promise<GameRecord[]> {
+function chessComPages(name: string): Step {
   const base = `https://api.chess.com/pub/player/${encodeURIComponent(name.toLowerCase())}/games/`
-  const res = await request('chesscom', `${base}archives`, options, 'application/json')
-  if (res.status === 404 || res.status === 410) throw unknownUser('chesscom', name)
-  const { archives = [] } = (await res.json()) as { archives?: string[] }
-
-  const games: GameRecord[] = []
-  for (const url of archives.toReversed()) {
-    const month = /\/games\/(\d{4}\/\d{2})$/.exec(url)?.[1]
-    if (!month) continue
-    await (options.pause ?? wait)(ARCHIVE_PAUSE_MS)
-    options.signal?.throwIfAborted()
-    const monthly = await request('chesscom', base + month, options, 'application/json')
-    if (!monthly.ok) continue
-    games.push(...parseChessComGames((await monthly.json()) as { games?: ChessComGame[] }, name))
-    if (games.length >= MAX_GAMES) break
+  /** Months still to read, oldest first. */
+  let months: string[] | null = null
+  let queue: ChessComGame[] = []
+  return async (options) => {
+    if (!months) {
+      const res = await request('chesscom', `${base}archives`, options, 'application/json')
+      if (res.status === 404 || res.status === 410) throw unknownUser('chesscom', name)
+      const { archives = [] } = (await res.json()) as { archives?: string[] }
+      months = archives.flatMap((url) => /\/games\/(\d{4}\/\d{2})$/.exec(url)?.[1] ?? [])
+    }
+    if (!queue.length) {
+      const month = months.at(-1)
+      if (!month) return null
+      await pauseBetween(options)
+      const res = await request('chesscom', base + month, options, 'application/json')
+      const { games = [] } = res.ok ? ((await res.json()) as { games?: ChessComGame[] }) : {}
+      queue = games.sort((a, b) => b.end_time - a.end_time)
+      months.pop()
+    }
+    return takeChessComGames(queue, name)
   }
-  return games.slice(0, MAX_GAMES)
+}
+
+function resultFor(pgn: string, color: 'w' | 'b'): GameRecord['result'] {
+  const result = /^\[Result "([^"]*)"\]/m.exec(pgn)?.[1]
+  if (result === '1/2-1/2') return 'draw'
+  if (result !== '1-0' && result !== '0-1') return undefined
+  return (result === '1-0') === (color === 'w') ? 'win' : 'loss'
 }
 
 /** Null when the PGN can't be used or the player never moved. One bad game must not stop an import. */

@@ -1,6 +1,6 @@
 # Your Blunders
 
-A phone-first chess app that turns your own mistakes into puzzles. Enter a Lichess or Chess.com username; Stockfish checks your latest 10 standard games on your device, and every blunder comes back as "You played X here. Find a better move." Puzzles you miss return through spaced repetition.
+A phone-first chess app that turns your own mistakes into puzzles. Enter a Lichess or Chess.com username; choose which games to check, and Stockfish analyzes them on your device, and every blunder comes back as "You played X here. Find a better move." Puzzles you miss return through spaced repetition.
 
 It is a static site: no backend, account, API key or paid service. Puzzles are stored only in your browser.
 
@@ -58,7 +58,7 @@ If you deploy without the workflow, set `VITE_SOURCE_URL` to your public reposit
 
 - Each of your moves gets a quick search (150 ms per position) before and after the move. Drops of 0.12 or more in win chance are searched again for 700 ms, and a puzzle is saved when the confirmed drop is at least 0.20.
 - Searches are limited by time, so a slower phone searches less deeply and results can differ between devices.
-- "Latest 10 games" means exactly that: importing again skips games already analyzed and does not reach further back.
+- Import lists the latest 10 standard games. "Load older games" adds 10 more at a time, and up to 50 can be analyzed in one go. Nothing is saved for games that were not chosen.
 - The first answer sets the next review: 1, 3, 7, 16, then 35 days if correct, tomorrow if wrong or revealed. Retries never change the schedule.
 - Requests go out one at a time, with a one-second pause between Chess.com monthly archives.
 - Lichess answers 404 both for unknown users and for clients it takes for crawlers, so the app checks the profile before saying a user does not exist.

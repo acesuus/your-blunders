@@ -27,17 +27,21 @@ export async function pendingGames(): Promise<GameRecord[]> {
   return (await allGames()).filter((g) => g.status === 'pending').sort((a, b) => b.playedAt - a.playedAt)
 }
 
-/** Adds games that are not stored yet. Returns how many were new. */
-export async function addGames(games: GameRecord[]): Promise<number> {
+/**
+ * Queues the chosen games for analysis and returns them. Games already analyzed are left alone,
+ * and games the user turned down leave the queue.
+ */
+export async function queueGames(chosen: GameRecord[], declined: string[] = []): Promise<GameRecord[]> {
   const tx = (await db()).transaction('games', 'readwrite')
-  let added = 0
-  for (const g of games) {
-    if (await tx.store.getKey(g.id)) continue
+  const queued: GameRecord[] = []
+  for (const g of chosen) {
+    if ((await tx.store.get(g.id))?.status === 'done') continue
     await tx.store.put(g)
-    added++
+    queued.push(g)
   }
+  for (const id of declined) if ((await tx.store.get(id))?.status === 'pending') await tx.store.delete(id)
   await tx.done
-  return added
+  return queued
 }
 
 /** Stores a game's result in one transaction, so it is either fully analyzed or still pending. */

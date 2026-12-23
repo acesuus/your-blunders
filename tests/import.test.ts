@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { pgnToUci } from '../src/chess'
-import { fetchLatestGames, normalizeUsername, parseChessComGames, parseLichessGames } from '../src/importer'
+import { gameSource, normalizeUsername, parseLichessGames, takeChessComGames, type ImportOptions } from '../src/importer'
+
+const fetchLatestGames = async (site: 'lichess' | 'chesscom', name: string, options: ImportOptions) => gameSource(site, name).next(options)
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8')
 const lichess = fixture('lichess-games.ndjson')
@@ -42,6 +44,7 @@ describe('Lichess', () => {
     expect(games[0]).toMatchObject({ id: 'lichess:S31fbFY9:b', color: 'b', opponent: 'opponent1', url: 'https://lichess.org/S31fbFY9' })
     expect(games[0]!.moves.slice(0, 3)).toEqual(['e2e4', 'c7c5', 'c2c3'])
     expect(games[1]!.color).toBe('w')
+    expect(games.map((g) => g.result)).toEqual(['draw', 'win', 'loss'])
   })
   it('asks for 10 games as ndjson', async () => {
     const { f, calls } = fakeFetch({ '/api/games/user/': [200, lichess] })
@@ -59,7 +62,7 @@ describe('Lichess', () => {
 
 describe('Chess.com', () => {
   it('parses a saved month, newest first, without variants', () => {
-    const games = parseChessComGames(month, 'Erik')
+    const games = takeChessComGames([...month.games].sort((a, b) => b.end_time - a.end_time), 'Erik')
     expect(games).toHaveLength(10)
     expect(games.every((g, i) => i === 0 || g.playedAt <= games[i - 1]!.playedAt)).toBe(true)
     expect(games.every((g) => g.opponent.startsWith('opponent'))).toBe(true)
@@ -76,6 +79,39 @@ describe('Chess.com', () => {
     expect(await fetchLatestGames('chesscom', 'Erik', { fetch: f, pause: waits })).toHaveLength(10)
     expect(calls.map((c) => c.replace(base, ''))).toEqual(['archives', '2026/12', '2026/11', '2026/10'])
     expect(waits).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('older games', () => {
+  const base = JSON.parse(lichess.split('\n')[0]!)
+  const page = (from: number, n: number) => Array.from({ length: n }, (_, i) => JSON.stringify({ ...base, id: `g${from - i}`, createdAt: from - i })).join('\n')
+  it('pages back through Lichess without repeats and knows when it ends', async () => {
+    const { f, calls } = fakeFetch({ 'until=1990': [200, page(1991, 4)], 'max=10&pgn': [200, page(2000, 10)] })
+    const source = gameSource('lichess', 'thibault')
+    expect((await source.next({ fetch: f, pause })).map((g) => g.playedAt)).toEqual([2000, 1999, 1998, 1997, 1996, 1995, 1994, 1993, 1992, 1991])
+    expect(source.exhausted).toBe(false)
+    expect((await source.next({ fetch: f, pause })).map((g) => g.playedAt)).toEqual([1990, 1989, 1988])
+    expect(source.exhausted).toBe(true)
+    expect(calls).toHaveLength(2)
+  })
+  it('keeps the rest of a Chess.com month and can retry after a failure', async () => {
+    const root = 'https://api.chess.com/pub/player/erik/games/'
+    const routes: Record<string, [number, string]> = {
+      archives: [200, JSON.stringify({ archives: [`${root}2026/11`, `${root}2026/12`] })],
+      '2026/12': [200, JSON.stringify(month)],
+      '2026/11': [429, ''],
+    }
+    const { f, calls } = fakeFetch(routes)
+    const source = gameSource('chesscom', 'erik')
+    const first = await source.next({ fetch: f, pause })
+    const usable = takeChessComGames([...month.games], 'erik', 999).length
+    await expect(source.next({ fetch: f, pause })).rejects.toMatchObject({ code: 'rate-limit' })
+    routes['2026/11'] = [200, '{"games":[]}']
+    const rest = await source.next({ fetch: f, pause })
+    expect(first.length + rest.length).toBe(usable)
+    expect(new Set([...first, ...rest].map((g) => g.id)).size).toBe(usable)
+    expect(calls.filter((c) => c.endsWith('2026/12'))).toHaveLength(1)
+    expect(source.exhausted).toBe(true)
   })
 })
 
