@@ -25,3 +25,18 @@ export function review<T extends Puzzle>(p: T, correct: boolean, now = new Date(
   const days = correct ? INTERVALS[Math.min(p.stage, INTERVALS.length - 1)]! : 1
   return { ...p, stage: correct ? p.stage + 1 : 0, due: addDays(now, days), lastReviewed: now.getTime() }
 }
+
+/** Puzzles reviewed today. A miss resets the stage to 0, so a higher stage means the first try was right. */
+export function todaysReviews(puzzles: Puzzle[], now = new Date()): { total: number; right: number } {
+  const today = puzzles.filter((p) => p.lastReviewed !== null && dayKey(new Date(p.lastReviewed)) === dayKey(now))
+  return { total: today.length, right: today.filter((p) => p.stage > 0).length }
+}
+
+/** How many puzzles are due on each of the next days. Overdue ones count as today. */
+export function forecast(puzzles: Puzzle[], days = 7, now = new Date()): { date: Date; count: number }[] {
+  return Array.from({ length: days }, (_, i) => {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)
+    const count = puzzles.filter((p) => (i ? p.due === dayKey(date) : isDue(p, now))).length
+    return { date, count }
+  })
+}

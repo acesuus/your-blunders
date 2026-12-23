@@ -5,7 +5,7 @@
   --danger: #ba1a1a; --danger-bg: #ffdad6; --on-danger-bg: #7a0008; --badge: #ba1a1a; --on-badge: #fff;
   --outline: #707972; --line: #c0c9c0; --track-bg: #d0e8d7; --bar-scrolled: #eaefe9; --inverse: #2c322d; --on-inverse: #edf2eb; --inverse-tint: #8dd5ac;
   --focus: #1f6a4a;
-  --bar: 64px; --nav-space: 72px; --puzzle-chrome: 316px; --task: 1.5rem; --headline: 1.125rem; --detail: 0.875rem; --strong: 500; --card-radius: 16px; --track: 4px;
+  --bar: 64px; --nav-space: 72px; --puzzle-bar: 64px; --puzzle-chrome: 258px; --week-later: #a9cbb6; --task: 1.375rem; --headline: 1.125rem; --detail: 0.875rem; --strong: 500; --card-radius: 16px; --track: 4px;
   font: 400 1rem/1.5 Roboto, 'Google Sans Text', system-ui, sans-serif;
   overscroll-behavior-y: contain;
 }
@@ -15,15 +15,13 @@
     --tint: #8dd5ac; --on-tint: #003921; --tint-text: #8dd5ac; --tonal: #364b3e; --on-tonal: #d0e8d7;
     --danger: #ffb4ab; --danger-bg: #93000a; --on-danger-bg: #ffdad6; --badge: #ffb4ab; --on-badge: #690005;
     --outline: #8a938b; --line: #404943; --track-bg: #364b3e; --bar-scrolled: #1b211d; --inverse: #dfe4dd; --on-inverse: #2c322d; --inverse-tint: #1f6a4a;
-    --focus: #8dd5ac;
+    --focus: #8dd5ac; --week-later: #4a7a5f;
   }
 }
 [data-platform='android'] {
   .bar { background: var(--bg); transition: background 0.2s; }
   &[data-scrolled] .bar { background: var(--bar-scrolled); }
   .bar-title { font-size: 1.25rem; line-height: 1.75rem; }
-  .bar.inline .bar-title { font-size: 1.125rem; line-height: 1.5rem; }
-  .bar-subtitle { font-size: 0.75rem; line-height: 1rem; color: var(--text-2); }
   .icon-button { margin-right: -12px; color: var(--text-2); }
   .large-title { margin: 0 0 20px; font-size: 2rem; line-height: 2.5rem; font-weight: 400; }
   .lead { margin-top: -12px; }
@@ -57,8 +55,9 @@
   .field:has([aria-invalid='true']) label { color: var(--danger); }
   .field-error:not(:empty), form .footer { padding: 4px 16px 0; font-size: 0.75rem; line-height: 1rem; }
   form > .button { margin-top: 24px; }
+  form > .plain { margin-top: 8px; }
 
-  .found:not(.none), dt { font-weight: 500; }
+  .found:not(.none) { font-weight: 500; }
   .detail { font-size: 0.875rem; line-height: 1.25rem; }
   .group { margin-inline: -16px; }
   .group h2 { padding: 0 16px 8px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; color: var(--tint-text); }
@@ -68,10 +67,6 @@
   .glyph { color: var(--text-2); }
   .row.danger .glyph { color: inherit; }
   .chevron { display: none; }
-  .stats .value { font-size: 2.25rem; line-height: 2.75rem; }
-  .stats .card:first-child { background: var(--tonal); color: var(--on-tonal); }
-  .stats .card:first-child .value { font-size: 3.5625rem; line-height: 4rem; }
-  .stats .card:first-child :is(.detail, .icon) { color: inherit; }
 
   .alert { padding: 24px; border-radius: 28px; }
   .alert h2 { font-size: 1.5rem; line-height: 2rem; font-weight: 400; }

@@ -1,3 +1,4 @@
+import { markChecked } from './accounts'
 import { findBlunders } from './analysis'
 import { addGames, finishGame, pendingGames } from './db'
 import { Engine } from './engine'
@@ -38,6 +39,7 @@ export function startImport(site: Site, username: string) {
     // Ask the browser not to evict puzzles when storage runs low. It may refuse, which is fine.
     void navigator.storage?.persist?.().catch(() => {})
     await addGames(games)
+    markChecked(site, username)
     emit('data')
     if (!(await pendingGames()).length) {
       const which = games.length === 1 ? 'Your only game' : `Your latest ${games.length} games`

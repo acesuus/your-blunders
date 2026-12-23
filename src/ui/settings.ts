@@ -1,3 +1,4 @@
+import { forgetAccounts } from '../accounts'
 import { createBackup, parseBackup } from '../backup'
 import { allGames, allPuzzles, deleteAll, mergeBackup } from '../db'
 import { emit } from '../events'
@@ -48,7 +49,7 @@ export function settingsScreen(): HTMLElement {
       if (!(await confirmDanger('Delete all data?', body, 'Delete', 'Cancel'))) return
       await stop()
       await deleteAll()
-      localStorage.removeItem('your-blunders:last-user')
+      forgetAccounts()
       emit('reset')
       toast('All data deleted.')
     })

@@ -1,21 +1,21 @@
-import { pendingGames } from '../db'
+import { accountsIn, loadChecked, loadLastUser, saveLastUser, type Account } from '../accounts'
+import { allGames } from '../db'
 import { on } from '../events'
-import { normalizeUsername } from '../importer'
+import { normalizeUsername, SITE_NAME } from '../importer'
 import { platform } from '../platform'
+import { dayKey, daysUntil } from '../schedule'
 import { onSession, resumeAnalysis, session, startImport, stop } from '../session'
 import type { Site } from '../types'
 import { h, label, plural, screen } from './dom'
 import { icon } from './icons'
 
-const REMEMBER = 'your-blunders:last-user'
-
 export function importScreen(): HTMLElement {
-  let saved: { site?: Site; name?: string } = {}
-  try {
-    saved = JSON.parse(localStorage.getItem(REMEMBER) ?? '{}')
-  } catch {
-    // A damaged value only means the form starts empty.
-  }
+  const saved = loadLastUser()
+  /** Null until the stored games have been read. */
+  let accounts: Account[] | null = null
+  let pending = 0
+  /** The form is open to add one more account. */
+  let adding = false
 
   const radio = (value: Site, label: string) =>
     h('label', {}, h('input', { type: 'radio', name: 'site', value, checked: (saved.site ?? 'lichess') === value }), h('span', {}, label))
@@ -24,6 +24,7 @@ export function importScreen(): HTMLElement {
     autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', placeholder: platform === 'ios' ? 'Required' : null, 'aria-describedby': 'username-error',
   })
   const fieldError = h('p', { id: 'username-error', class: 'field-error', role: 'alert' })
+  const cancel = h('button', { type: 'button', class: 'button plain', onclick: () => openForm(false) }, 'Cancel')
   const form = h(
     'form',
     { novalidate: true, onsubmit: submit },
@@ -31,6 +32,7 @@ export function importScreen(): HTMLElement {
     h('div', { class: 'field' }, h('label', { for: 'username' }, 'Username'), input),
     fieldError,
     h('button', { class: 'button' }, ...label('search', 'Find my blunders')),
+    cancel,
     h('p', { class: 'footer' }, 'Analysis runs on this device. Your username is sent only to the site you pick.'),
   )
 
@@ -51,7 +53,7 @@ export function importScreen(): HTMLElement {
       input.focus()
       return
     }
-    localStorage.setItem(REMEMBER, JSON.stringify({ site, name }))
+    saveLastUser(site, name)
     input.blur()
     startImport(site, name)
   }
@@ -73,12 +75,77 @@ export function importScreen(): HTMLElement {
 
   const notice = h('div', { 'aria-live': 'polite' })
   const resume = h('div')
+  const lead = h('p', { class: 'lead' })
+  const step123 = (title: string, detail: string) => h('li', {}, h('div', {}, h('p', { class: 'headline' }, title), h('p', { class: 'detail' }, detail)))
+  const intro = h('ol', { class: 'card steps' },
+    step123('Pick your site', 'We fetch your latest 10 games'),
+    step123('Stockfish finds your blunders', 'On this device, in a few minutes'),
+    step123('Solve them as puzzles', 'Missed ones come back tomorrow'))
+  const list = h('div', { class: 'stack' })
+  const root = screen('Import', lead, notice, resume, progress, list, intro, form)
+  const heading = root.querySelector('h1')!
+
+  function openForm(open: boolean) {
+    adding = open
+    input.value = ''
+    setFieldError('')
+    session.notice = null
+    render()
+    if (open) input.focus()
+    else list.querySelector<HTMLElement>('.plain')?.focus()
+  }
+
+  function accountCard(a: Account, main: boolean) {
+    const days = a.checkedAt === null ? null : -daysUntil(dayKey(new Date(a.checkedAt)))
+    const status = days === null ? plural(a.games, 'game') : `checked ${days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`}`
+    return h('section', { class: 'card' },
+      h('div', { class: 'account' },
+        h('span', { class: 'avatar', 'aria-hidden': 'true' }, a.username[0]!.toUpperCase()),
+        h('div', {}, h('h2', { class: 'headline' }, a.username), h('p', { class: 'detail' }, `${SITE_NAME[a.site]}, ${status}`))),
+      h('button', { type: 'button', class: `button ${main ? '' : 'tonal'}`, onclick: () => startImport(a.site, a.username) },
+        h('span', {}, 'Check for new games'), h('span', { class: 'sr-only' }, ` from ${a.username} on ${SITE_NAME[a.site]}`)))
+  }
 
   function render() {
     const s = session
     const busy = s.phase !== 'idle'
-    form.hidden = busy
+    const first = !accounts?.length
+    heading.textContent = first && !busy ? 'Learn from your blunders' : 'Import'
+    lead.hidden = first && !busy
+    lead.textContent = busy || adding ? 'Turn the mistakes in your latest 10 games into puzzles.' : 'Your saved accounts'
     progress.hidden = !busy
+    intro.hidden = busy || !first
+    form.hidden = busy || !(first || adding)
+    cancel.hidden = first
+    list.hidden = busy || first || adding
+    // Until the stored games are read, it isn't known which of these to show.
+    if (!accounts) heading.textContent = 'Import'
+    if (!accounts) lead.hidden = intro.hidden = form.hidden = true
+    renderProgress()
+
+    notice.replaceChildren()
+    if (s.notice && !busy) {
+      notice.append(
+        h('div', { class: `card notice ${s.notice.kind}` }, h('div', { class: 'notice-text' }, icon(s.notice.kind === 'error' ? 'alert' : s.notice.kind === 'done' ? 'solved' : 'info'), h('p', {}, s.notice.text)), s.found > 0 && h('a', { class: 'button', href: '#puzzle' }, ...label('next', 'Solve puzzles'))),
+      )
+    }
+    resume.replaceChildren()
+    if (pending && !busy && !adding) {
+      resume.append(
+        h('div', { class: 'card notice info' }, h('p', {}, `${plural(pending, 'game')} still to analyze. This works offline.`),
+          h('button', { class: 'button tonal', type: 'button', onclick: resumeAnalysis }, 'Continue analysis')),
+      )
+    }
+    // One main button at a time: after an import that is "Solve puzzles".
+    const solveFirst = Boolean(s.notice && s.found)
+    list.replaceChildren(
+      ...(accounts ?? []).map((a, i) => accountCard(a, i === 0 && !solveFirst)),
+      h('button', { type: 'button', class: 'button plain', onclick: () => openForm(true) }, 'Add another account'),
+    )
+  }
+
+  function renderProgress() {
+    const s = session
     stopButton.disabled = s.phase === 'stopping'
     stopButton.textContent = s.phase === 'stopping' ? 'Stopping…' : 'Stop'
     if (s.games) {
@@ -95,37 +162,36 @@ export function importScreen(): HTMLElement {
       detail.textContent = ''
       count.textContent = ''
     }
-    notice.replaceChildren()
-    if (s.notice && !busy) {
-      notice.append(
-        h('div', { class: `card notice ${s.notice.kind}` }, h('div', { class: 'notice-text' }, icon(s.notice.kind === 'error' ? 'alert' : s.notice.kind === 'done' ? 'solved' : 'info'), h('p', {}, s.notice.text)), s.found > 0 && h('a', { class: 'button', href: '#puzzle' }, ...label('next', 'Solve puzzles'))),
-      )
-    }
-    if (busy) resume.replaceChildren()
-    else void renderResume()
   }
 
-  async function renderResume() {
-    const left = (await pendingGames()).length
-    if (session.phase !== 'idle') return
-    resume.replaceChildren()
-    if (left) {
-      resume.append(
-        h('div', { class: 'card notice info' }, h('p', {}, `${plural(left, 'game')} still to analyze. This works offline.`),
-          h('button', { class: 'button tonal', type: 'button', onclick: resumeAnalysis }, 'Continue analysis')),
-      )
-    }
+  async function load() {
+    const games = await allGames()
+    pending = games.filter((g) => g.status === 'pending').length
+    accounts = accountsIn(games, loadChecked())
+    if (session.phase === 'idle') render()
   }
 
-  onSession(render)
-  on('data', () => session.phase === 'idle' && void renderResume())
+  let wasBusy = false
+  onSession(() => {
+    const busy = session.phase !== 'idle'
+    const ended = wasBusy && !busy
+    wasBusy = busy
+    if (!ended) return busy ? render() : undefined
+    // After an error the form stays open, so a mistyped name can be corrected.
+    if (session.notice?.kind !== 'error') adding = false
+    void load()
+  })
+  on('data', () => session.phase === 'idle' && void load())
   on('reset', () => {
     session.notice = null
-    render()
+    adding = false
+    input.value = ''
+    void load()
   })
+  root.addEventListener('shown', () => session.phase === 'idle' && void load())
   render()
-  const lead = h('p', { class: 'lead' }, 'Turn the mistakes in your latest 10 games into puzzles.')
-  return screen('Import', lead, notice, resume, progress, form)
+  void load()
+  return root
 }
 
 /** Avoids repeating the same text to screen readers on every move. */

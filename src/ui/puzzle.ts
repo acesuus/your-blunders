@@ -7,11 +7,11 @@ import { playUci } from '../chess'
 import { allGames, allPuzzles, savePuzzle } from '../db'
 import { emit, on } from '../events'
 import { SITE_NAME } from '../importer'
-import { daysUntil, isDue, review } from '../schedule'
+import { daysUntil, isDue, review, todaysReviews } from '../schedule'
 import { engine } from '../session'
 import type { Puzzle } from '../types'
 import { haptic } from '../platform'
-import { h, label, openDialog, plural, topBar } from './dom'
+import { h, label, openDialog, topBar } from './dom'
 import { icon, type IconName } from './icons'
 
 type Phase = 'ask' | 'checking' | 'wrong' | 'solved' | 'revealed' | 'error'
@@ -26,9 +26,7 @@ export function puzzleScreen(): HTMLElement {
   let ground: Api | null = null
   let loading = false
 
-  const title = h('h1', { tabindex: '-1' })
-  const opponent = h('span', { class: 'bar-title' })
-  const played = h('span', { class: 'bar-subtitle' })
+  const title = h('h1', { class: 'bar-text', tabindex: '-1' })
   const gameLink = h('a', { class: 'icon-button', target: '_blank', rel: 'noopener noreferrer' }, icon('external'))
   const board = h('div', { class: 'board' })
   const feedback = h('div', { class: 'feedback', role: 'status' })
@@ -36,8 +34,8 @@ export function puzzleScreen(): HTMLElement {
   const play = h(
     'div',
     { class: 'play' },
-    h('div', { class: 'bar inline' }, h('div', { class: 'bar-text' }, opponent, played), gameLink),
-    title, board, feedback, actions,
+    h('div', { class: 'bar inline' }, title, gameLink),
+    board, feedback, actions,
   )
   const empty = h('div', { class: 'empty' })
   const root = h('section', { class: 'screen puzzle' }, play, empty)
@@ -71,11 +69,20 @@ export function puzzleScreen(): HTMLElement {
     }
     const day = all.map((p) => p.due).sort()[0]!
     const left = daysUntil(day)
+    const { total, right } = todaysReviews(all)
+    // Missed puzzles first, because those are the ones to think about.
+    const back = all.filter((p) => p.due === day).sort((a, b) => a.stage - b.stage || b.playedAt - a.playedAt)
+    const listed = back.length > 4 ? back.slice(0, 3) : back
     empty.replaceChildren(
       topBar('Puzzles'),
-      h('span', { class: 'hero-icon' }, icon('allDone')),
-      h('h1', { class: 'large-title' }, 'All done for today'),
-      h('p', { class: 'lead' }, `${plural(all.filter((p) => p.due === day).length, 'puzzle')} will be ready ${left === 1 ? 'tomorrow' : `in ${left} days`}.`),
+      h('div', { class: 'recap' },
+        total ? h('span', { class: 'big', 'aria-hidden': 'true' }, `${right}/${total}`) : h('span', { class: 'hero-icon' }, icon('allDone')),
+        h('h1', { class: 'large-title' }, 'Done for today'),
+        total > 0 && h('p', { class: 'detail' }, `${right} of ${total} right on the first try`)),
+      h('section', { class: 'card' },
+        h('h2', { class: 'headline' }, `Coming back ${left === 1 ? 'tomorrow' : `in ${left} days`}`),
+        h('ul', { class: 'coming' }, ...listed.map((p) => h('li', {}, h('span', { class: 'pill' }, `${p.playedSan}??`), h('span', { class: 'detail' }, `vs ${p.opponent}`)))),
+        back.length > listed.length && h('p', { class: 'detail' }, `and ${back.length - listed.length} more`)),
       h('a', { class: 'button', href: '#import' }, ...label('import', 'Import more games')),
     )
   }
@@ -83,10 +90,7 @@ export function puzzleScreen(): HTMLElement {
   function setPhase(to: Phase) {
     phase = to
     const p = puzzle!
-    title.replaceChildren(h('span', { class: 'played' }, 'You played ', h('strong', {}, `${p.playedSan}??`), ' here.'), ' ', h('span', { class: 'task' }, 'Find a better move'))
-    const date = new Date(p.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-    opponent.textContent = `vs ${p.opponent}`
-    played.textContent = date
+    title.replaceChildren(h('span', { class: 'task' }, 'Find a better move'), ' ', h('span', { class: 'played' }, 'You played ', h('strong', {}, `${p.playedSan}??`)))
     gameLink.href = p.url
     gameLink.setAttribute('aria-label', `View this game on ${SITE_NAME[p.site]} (opens a new tab)`)
     feedback.className = `feedback ${to}`
@@ -107,9 +111,12 @@ export function puzzleScreen(): HTMLElement {
     const badge = (name: IconName) => h('span', { class: 'mark' }, icon(name))
     const king = document.createElement('piece')
     king.className = `king ${side.toLowerCase()}`
+    const date = new Date(p.playedAt)
+    const thisYear = date.getFullYear() === new Date().getFullYear()
+    const game = h('p', { class: 'detail game' }, h('span', {}, `vs ${p.opponent}`), h('span', {}, `, ${date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: thisYear ? undefined : 'numeric' })}`))
     const turn = h('span', { class: 'turn cg-wrap', 'aria-hidden': 'true' }, king)
     switch (phase) {
-      case 'ask': return [...row(turn, `${side} to move`, 'Tap or drag a piece'), h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Type a move', onclick: () => void typeMove() }, icon('keyboard'))]
+      case 'ask': return [...row(turn, `${side} to move`, game), h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Type a move', onclick: () => void typeMove() }, icon('keyboard'))]
       case 'checking': return row(turn, `Checking ${tried}…`, 'Asking the engine')
       case 'wrong': return row(badge('cross'), tried === p.playedSan ? `${tried} is the move you played` : `${tried} gives too much away`, later)
       case 'solved': return row(badge('check'), tried === p.bestSan ? `${tried} is the best move` : `${tried} works`, tried === p.bestSan ? later : h('p', { class: 'detail' }, `${p.bestSan} is even better. ${later.textContent}`))
@@ -164,7 +171,7 @@ export function puzzleScreen(): HTMLElement {
     if (!ground) ground = Chessground(board, config)
     else ground.set(config)
     if (phase !== 'ask') ground.stop()
-    // The prompt above can wrap to one line or two and move the board, so drop the cached position.
+    // The header can change height and move the board, so drop the cached position.
     ground.state.dom.bounds.clear()
   }
 

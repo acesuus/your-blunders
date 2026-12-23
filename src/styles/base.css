@@ -36,7 +36,7 @@ main {
 /* Top bar */
 .bar { position: sticky; z-index: 5; top: 0; display: flex; align-items: center; margin: 0 -16px; padding: var(--safe-top) 16px 0; min-height: calc(var(--bar) + var(--safe-top)); }
 .bar-text { flex: 1; min-width: 0; display: grid; }
-.bar-title, .bar-subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar:not(.inline) .bar-title { opacity: 0; transition: opacity 0.15s; }
 [data-collapsed] .bar:not(.inline) .bar-title { opacity: 1; }
 .icon-button { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: var(--tint); }
@@ -76,13 +76,6 @@ main {
 .chevron { color: var(--text-3); }
 .glyph { flex: none; display: grid; place-items: center; }
 
-.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 24px; }
-.stats .card { gap: 2px; }
-.stats dt { display: flex; align-items: center; gap: 8px; }
-.stats dt .icon { width: 20px; height: 20px; color: var(--tint-text); }
-.stats .card:first-child { grid-column: 1 / -1; }
-.stats .value { font-variant-numeric: tabular-nums; }
-
 /* Type roles. Each platform sets the sizes. */
 .lead { margin-bottom: 24px; color: var(--text-2); text-wrap: pretty; }
 .headline { font-size: var(--headline); line-height: 1.3; font-weight: var(--strong); overflow-wrap: anywhere; }
@@ -90,18 +83,58 @@ main {
 .with-icon .icon { width: 1.15em; height: 1.15em; }
 .between { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .notice-text { display: flex; gap: 12px; }
-.notice.done .icon { color: var(--tint-text); }
+.notice.done .notice-text .icon { color: var(--tint-text); }
 .button { gap: 8px; }
 .button .icon { width: 20px; height: 20px; }
 .button .icon, .button span { position: relative; }
 .hero-icon { display: grid; place-items: center; width: 72px; height: 72px; margin: 24px 0 20px; border-radius: 24px; background: var(--tonal); color: var(--on-tonal); }
 .hero-icon .icon { width: 36px; height: 36px; }
 
-/* Puzzle: context in the bar, then the task, the board, what happened, and the next step. */
-.puzzle h1:not(.large-title) { margin: 0 0 10px; font-size: inherit; line-height: inherit; font-weight: 400; letter-spacing: inherit; }
+/* A number that is the point of the screen */
+.big { font-size: 4.25rem; line-height: 1; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.stack { display: grid; gap: 12px; }
+.stack .lead { margin-bottom: 12px; }
+.card.tight { gap: 0; }
+ol, ul { margin: 0; padding: 0; list-style: none; }
+
+/* Import */
+.steps { margin-bottom: 20px; counter-reset: step; }
+.steps li { display: flex; align-items: center; gap: 14px; counter-increment: step; }
+.steps li::before { content: counter(step); }
+.steps li::before, .avatar { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--tonal); color: var(--on-tonal); font-weight: 600; }
+.account { display: flex; align-items: center; gap: 12px; }
+.account > div { min-width: 0; }
+.avatar { width: 40px; height: 40px; }
+.button.plain { background: none; color: var(--tint-text); }
+
+/* Progress */
+.due { grid-template-columns: 1fr auto; align-items: center; }
+.due .big, .due .detail { display: block; }
+.due .button { min-width: 112px; }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; text-align: center; font-size: 0.8125rem; color: var(--text-2); }
+.week li { display: grid; align-content: end; gap: 4px; min-width: 0; }
+.week .count { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.column { height: max(3px, calc(var(--part) * 88px)); border-radius: 6px; background: var(--week-later); }
+.week li:first-child .column { background: var(--tint); }
+
+/* Done for today */
+.recap { display: grid; justify-items: center; padding: 28px 0 24px; text-align: center; }
+.recap .hero-icon { margin: 0 0 8px; }
+.puzzle .recap .large-title { margin: 14px 0 4px; }
+.empty > .card { margin-bottom: 16px; }
+.coming { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.coming li { display: flex; align-items: center; gap: 12px; }
+.coming .detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill { flex: none; padding: 4px 12px; border-radius: 16px; background: var(--danger-bg); color: var(--on-danger-bg); font-size: 0.9375rem; font-weight: 600; }
+
+/* Puzzle: the task in the header, the board, whose turn it is or what happened, and the next step. */
+.bar.inline { min-height: calc(var(--puzzle-bar) + var(--safe-top)); }
+.puzzle .bar-text { font-size: inherit; font-weight: 400; letter-spacing: inherit; }
+.game { display: flex; white-space: nowrap; }
+.game span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .played, .task { display: block; }
 .played { font-size: var(--detail); line-height: 1.4; color: var(--text-2); }
-.played strong { font-size: 1.0625rem; font-weight: 700; color: var(--blunder); white-space: nowrap; }
+.played strong { font-weight: 700; color: var(--blunder); white-space: nowrap; }
 .task { font-size: var(--task); line-height: 1.2; font-weight: var(--strong); }
 /* Edge to edge, but shrinks on short screens so the main button is never behind the tab bar. */
 .board { --size: min(100vw, 480px, max(248px, calc(100svh - var(--puzzle-chrome) - var(--safe-top) - var(--safe-bottom)))); position: relative; width: var(--size); height: var(--size); margin-inline: calc(50% - var(--size) / 2); }
