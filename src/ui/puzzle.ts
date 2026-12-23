@@ -68,20 +68,14 @@ export function puzzleScreen(): HTMLElement {
       return
     }
     const { total, right } = todaysReviews(all)
-    const back = all.filter((p) => !isSolved(p)).sort((a, b) => b.playedAt - a.playedAt)
-    const listed = back.length > 4 ? back.slice(0, 3) : back
-    empty.replaceChildren(...[
+    empty.replaceChildren(
       topBar('Puzzles'),
       h('div', { class: 'recap' },
         total ? h('span', { class: 'big', 'aria-hidden': 'true' }, `${right}/${total}`) : h('span', { class: 'hero-icon' }, icon('allDone')),
-        h('h1', { class: 'large-title' }, back.length ? 'Done for today' : 'All blunders solved'),
+        h('h1', { class: 'large-title' }, all.every(isSolved) ? 'All blunders solved' : 'Done for today'),
         total > 0 && h('p', { class: 'detail' }, `${right} of ${total} right on the first try`)),
-      back.length > 0 && h('section', { class: 'card' },
-        h('h2', { class: 'headline' }, 'Coming back tomorrow'),
-        h('ul', { class: 'coming' }, ...listed.map((p) => h('li', {}, h('span', { class: 'pill' }, `${p.playedSan}??`), h('span', { class: 'detail' }, `vs ${p.opponent}`)))),
-        back.length > listed.length && h('p', { class: 'detail' }, `and ${back.length - listed.length} more`)),
       h('a', { class: 'button', href: '#import' }, ...label('import', 'Import more games')),
-    ].filter((n) => n !== false))
+    )
   }
 
   function setPhase(to: Phase) {
@@ -96,11 +90,10 @@ export function puzzleScreen(): HTMLElement {
     drawBoard(p)
   }
 
-  /** One row under the board: a mark, what happened, and what comes next. */
+  /** One row under the board: a mark and what happened. */
   function message(p: Puzzle): Node[] {
     const side = p.color === 'w' ? 'White' : 'Black'
-    const later = isSolved(p) ? h('p', { class: 'detail' }, 'Solved. It won’t come back.') : h('p', { class: 'detail with-icon' }, icon('calendar'), 'Back tomorrow')
-    const row = (mark: Node, headline: string, detail: Node | string) => [
+    const row = (mark: Node, headline: string, detail?: Node | string) => [
       mark,
       h('div', { class: 'result' }, h('p', { class: 'headline' }, headline), typeof detail === 'string' ? h('p', { class: 'detail' }, detail) : detail),
     ]
@@ -114,9 +107,9 @@ export function puzzleScreen(): HTMLElement {
     switch (phase) {
       case 'ask': return [...row(turn, `${side} to move`, game), h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Type a move', onclick: () => void typeMove() }, icon('keyboard'))]
       case 'checking': return row(turn, `Checking ${tried}…`, 'Asking the engine')
-      case 'wrong': return row(badge('cross'), tried === p.playedSan ? `${tried} is the move you played` : `${tried} gives too much away`, later)
-      case 'solved': return row(badge('check'), tried === p.bestSan ? `${tried} is the best move` : `${tried} works`, tried === p.bestSan ? later : h('p', { class: 'detail' }, `${p.bestSan} is even better. ${later.textContent}`))
-      case 'revealed': return row(badge('hint'), `${p.bestSan} was the move`, later)
+      case 'wrong': return row(badge('cross'), tried === p.playedSan ? `${tried} is the move you played` : `${tried} gives too much away`)
+      case 'solved': return row(badge('check'), tried === p.bestSan ? `${tried} is the best move` : `${tried} works`, tried === p.bestSan ? undefined : `${p.bestSan} is even better`)
+      case 'revealed': return row(badge('hint'), `${p.bestSan} was the move`)
       case 'error': return row(badge('alert'), `Couldn’t check ${tried}`, `${failure} This attempt doesn’t count.`)
     }
   }

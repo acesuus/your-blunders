@@ -19,7 +19,7 @@ function solved(all: Puzzle[]): HTMLElement {
       ...all.map((_, i) => h('span', { class: i < done ? 'square filled' : 'square' }))),
     due > 0
       ? h('a', { class: 'button', href: '#puzzle' }, ...label('next', `Solve ${plural(due, 'puzzle')}`))
-      : h('p', { class: 'detail' }, left ? `${left} left. Back tomorrow.` : 'All solved. Import more games after you play.'))
+      : h('p', { class: 'detail' }, left ? `${left} left` : 'All solved. Import more games after you play.'))
 }
 
 function perGame(recent: { game: GameRecord; count: number }[]): HTMLElement {

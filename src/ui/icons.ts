@@ -14,7 +14,6 @@ import mHint from '@material-symbols/svg-400/rounded/lightbulb.svg?raw'
 import mRetry from '@material-symbols/svg-400/rounded/replay.svg?raw'
 import mNext from '@material-symbols/svg-400/rounded/arrow_forward.svg?raw'
 import mKeyboard from '@material-symbols/svg-400/rounded/keyboard.svg?raw'
-import mCalendar from '@material-symbols/svg-400/rounded/calendar_month.svg?raw'
 import mSolved from '@material-symbols/svg-400/rounded/check_circle.svg?raw'
 import mUpload from '@material-symbols/svg-400/rounded/upload.svg?raw'
 import mRestore from '@material-symbols/svg-400/rounded/download.svg?raw'
@@ -37,7 +36,6 @@ import {
   barChart,
   barChartOutline,
   bulbOutline,
-  calendarOutline,
   checkmarkCircleOutline,
   checkmarkDoneOutline,
   checkmarkOutline,
@@ -78,7 +76,6 @@ const SETS = {
   retry: [mRetry, arrowUndoOutline],
   next: [mNext, arrowForwardOutline],
   keyboard: [mKeyboard, textOutline],
-  calendar: [mCalendar, calendarOutline],
   solved: [mSolved, checkmarkCircleOutline],
   upload: [mUpload, shareOutline],
   restore: [mRestore, downloadOutline],

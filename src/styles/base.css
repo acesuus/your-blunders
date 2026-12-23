@@ -79,8 +79,6 @@ main {
 /* Type roles. Each platform sets the sizes. */
 .lead { margin-bottom: 24px; color: var(--text-2); text-wrap: pretty; }
 .headline { font-size: var(--headline); line-height: 1.3; font-weight: var(--strong); overflow-wrap: anywhere; }
-.with-icon { display: flex; align-items: center; gap: 6px; }
-.with-icon .icon { width: 1.15em; height: 1.15em; }
 .between { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .notice-text { display: flex; gap: 12px; }
 .notice.done .notice-text .icon { color: var(--tint-text); }
@@ -173,10 +171,6 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .recap .hero-icon { margin: 0 0 8px; }
 .puzzle .recap .large-title { margin: 14px 0 4px; }
 .empty > .card { margin-bottom: 16px; }
-.coming { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
-.coming li { display: flex; align-items: center; gap: 12px; }
-.coming .detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pill { flex: none; padding: 4px 12px; border-radius: 16px; background: var(--danger-bg); color: var(--on-danger-bg); font-size: 0.9375rem; font-weight: 600; }
 
 /* Puzzle: the task in the header, the board, whose turn it is or what happened, and the next step. */
 .bar.inline { min-height: calc(var(--puzzle-bar) + var(--safe-top)); }

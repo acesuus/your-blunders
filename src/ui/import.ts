@@ -76,7 +76,7 @@ export function importScreen(): HTMLElement {
   const intro = h('ol', { class: 'card steps' },
     step123('Choose your games', 'One, a few or a whole batch'),
     step123('Stockfish finds your blunders', 'On this device, in a few minutes'),
-    step123('Solve them as puzzles', 'Missed ones come back tomorrow'))
+    step123('Solve them as puzzles', 'Find the move you missed'))
   const list = h('div', { class: 'stack' })
   const picker = gamePicker()
   const root = screen('Import', lead, notice, resume, fetching, analyzing.root, picker.root, list, intro, form)
