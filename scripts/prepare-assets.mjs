@@ -21,6 +21,8 @@ const shipped = [
   ['@lichess-org/chessground', 'LICENSE', 'https://github.com/lichess-org/chessground'],
   ['chess.js', 'LICENSE', 'https://github.com/jhlywa/chess.js'],
   ['idb', 'LICENSE', 'https://github.com/jakearchibald/idb'],
+  ['@material-symbols/svg-400', 'LICENSE', 'https://github.com/marella/material-symbols'],
+  ['ionicons', 'LICENSE', 'https://github.com/ionic-team/ionicons'],
   ['vite-plugin-pwa', 'LICENSE', 'https://github.com/vite-pwa/vite-plugin-pwa'],
   ['workbox-window', 'LICENSE', 'https://github.com/googlechrome/workbox'],
 ]

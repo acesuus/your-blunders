@@ -8,7 +8,8 @@ import { allPuzzles } from './db'
 import { on } from './events'
 import { platform } from './platform'
 import { isDue } from './schedule'
-import { h, icon, toast } from './ui/dom'
+import { h, toast } from './ui/dom'
+import { icon } from './ui/icons'
 import { importScreen } from './ui/import'
 import { progressScreen } from './ui/progress'
 import { puzzleScreen } from './ui/puzzle'
@@ -51,7 +52,7 @@ async function start() {
 
   const screens: Record<Tab, HTMLElement> = { puzzle: puzzleScreen(), import: importScreen(), progress: progressScreen(), settings: settingsScreen() }
   const badge = h('span', { class: 'badge', hidden: true })
-  const tab = (t: Tab) => h('a', { href: `#${t}` }, h('span', { class: 'tab-icon' }, icon(t), t === 'puzzle' && badge), h('span', { class: 'tab-label' }, LABELS[t]))
+  const tab = (t: Tab) => h('a', { href: `#${t}` }, h('span', { class: 'tab-icon' }, icon(t), icon(`${t}On`), t === 'puzzle' && badge), h('span', { class: 'tab-label' }, LABELS[t]))
   const links: Record<Tab, HTMLElement> = { puzzle: tab('puzzle'), import: tab('import'), progress: tab('progress'), settings: tab('settings') }
   document.querySelector('#app')!.replaceChildren(
     h('main', {}, ...Object.values(screens)),

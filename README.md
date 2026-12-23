@@ -76,6 +76,8 @@ GPL-3.0-or-later; see [LICENSE](LICENSE). Stockfish and chessground are GPL, so 
 | @lichess-org/chessground | GPL-3.0-or-later | [lichess-org/chessground](https://github.com/lichess-org/chessground) |
 | chess.js | BSD-2-Clause | [jhlywa/chess.js](https://github.com/jhlywa/chess.js) |
 | idb | ISC | [jakearchibald/idb](https://github.com/jakearchibald/idb) |
+| Material Symbols (Android icons) | Apache-2.0 | [google/material-design-icons](https://github.com/google/material-design-icons), packaged by [marella/material-symbols](https://github.com/marella/material-symbols) |
+| Ionicons (iOS icons) | MIT | [ionic-team/ionicons](https://github.com/ionic-team/ionicons) |
 | vite-plugin-pwa, Workbox | MIT | [vite-pwa/vite-plugin-pwa](https://github.com/vite-pwa/vite-plugin-pwa), [googlechrome/workbox](https://github.com/googlechrome/workbox) |
 
 The build copies the licence texts into `licenses/`, and the Settings screen links to them.

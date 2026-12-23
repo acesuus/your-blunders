@@ -4,7 +4,8 @@ import { emit } from '../events'
 import { canPromptInstall, isInstalled, onInstallChange, platform, promptInstall } from '../platform'
 import { dayKey } from '../schedule'
 import { stop } from '../session'
-import { confirmDanger, group, h, icon, plural, screen, toast } from './dom'
+import { confirmDanger, group, h, plural, screen, toast } from './dom'
+import { icon, type IconName } from './icons'
 
 const SOURCE_URL: string | undefined = import.meta.env.VITE_SOURCE_URL
 
@@ -53,17 +54,18 @@ export function settingsScreen(): HTMLElement {
     })
 
   const text = (label: string, detail = '') => h('span', { class: 'row-text' }, h('span', {}, label), detail && h('span', { class: 'detail' }, detail))
-  const button = (label: string, detail: string, onclick: () => void, kind = '') => h('button', { type: 'button', class: `row ${kind}`, onclick }, text(label, detail))
-  const link = (href: string, label: string, detail = '') => h('a', { class: 'row', href, target: '_blank', rel: 'noopener noreferrer' }, text(label, detail), icon('chevron'))
+  const glyph = (name: IconName) => h('span', { class: `glyph glyph-${name}` }, icon(name))
+  const button = (name: IconName, label: string, detail: string, onclick: () => void, kind = '') => h('button', { type: 'button', class: `row ${kind}`, onclick }, glyph(name), text(label, detail))
+  const link = (name: IconName, href: string, label: string, detail = '') => h('a', { class: 'row', href, target: '_blank', rel: 'noopener noreferrer' }, glyph(name), text(label, detail), h('span', { class: 'chevron' }, icon('chevron')))
 
   const install = h('div')
   function renderInstall() {
     install.hidden = isInstalled()
     const steps = platform === 'ios'
-      ? h('div', { class: 'row' }, icon('share'), text('Tap Share, then Add to Home Screen', 'Install before you import, because the installed app keeps its own puzzles.'))
-      : h('div', { class: 'row' }, text('Open the browser menu', 'Then tap Install app or Add to Home screen.'))
+      ? h('div', { class: 'row' }, glyph('upload'), text('Tap Share, then Add to Home Screen', 'Install before you import, because the installed app keeps its own puzzles.'))
+      : h('div', { class: 'row' }, glyph('install'), text('Open the browser menu', 'Then tap Install app or Add to Home screen.'))
     install.replaceChildren(
-      group('Install', 'Opens full screen and works offline.', canPromptInstall() ? button('Install app', 'Add Your Blunders to this device', () => void promptInstall()) : steps),
+      group('Install', 'Opens full screen and works offline.', canPromptInstall() ? button('install', 'Install app', 'Add Your Blunders to this device', () => void promptInstall()) : steps),
     )
   }
   onInstallChange(renderInstall)
@@ -73,13 +75,13 @@ export function settingsScreen(): HTMLElement {
     'Settings',
     install,
     group('Backup', 'Your puzzles live only on this device. Export a backup to keep them safe or move to another phone.',
-      button('Export backup', '', save), button('Import backup', '', () => file.click()), file),
-    group('Data', '', button('Delete all data', '', erase, 'danger')),
+      button('upload', 'Export backup', '', save), button('restore', 'Import backup', '', () => file.click()), file),
+    group('Data', '', button('trash', 'Delete all data', '', erase, 'danger')),
     group('About', 'Your Blunders is free software under the GNU GPL, version 3 or later. It comes with no warranty.',
-      SOURCE_URL && link(SOURCE_URL, 'Source code of this app'),
-      link('https://github.com/nmrugg/stockfish.js/tree/v19.0.2', 'Stockfish.js source code', 'The chess engine, version 19, under the GPL'),
-      link('https://github.com/official-stockfish/Stockfish', 'Original Stockfish source code'),
-      link('licenses/GPL-3.0.txt', 'GPL licence'),
-      link('licenses/THIRD-PARTY.txt', 'Other licences')),
+      SOURCE_URL && link('code', SOURCE_URL, 'Source code of this app'),
+      link('engine', 'https://github.com/nmrugg/stockfish.js/tree/v19.0.2', 'Stockfish.js source code', 'The chess engine, version 19, under the GPL'),
+      link('engine', 'https://github.com/official-stockfish/Stockfish', 'Original Stockfish source code'),
+      link('document', 'licenses/GPL-3.0.txt', 'GPL licence'),
+      link('document', 'licenses/THIRD-PARTY.txt', 'Other licences')),
   )
 }

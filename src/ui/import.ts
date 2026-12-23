@@ -4,7 +4,8 @@ import { normalizeUsername } from '../importer'
 import { platform } from '../platform'
 import { onSession, resumeAnalysis, session, startImport, stop } from '../session'
 import type { Site } from '../types'
-import { h, plural, screen } from './dom'
+import { h, label, plural, screen } from './dom'
+import { icon } from './icons'
 
 const REMEMBER = 'your-blunders:last-user'
 
@@ -29,8 +30,8 @@ export function importScreen(): HTMLElement {
     h('fieldset', { class: 'segmented' }, h('legend', { class: 'sr-only' }, 'Where do you play?'), h('div', {}, radio('lichess', 'Lichess'), radio('chesscom', 'Chess.com'))),
     h('div', { class: 'field' }, h('label', { for: 'username' }, 'Username'), input),
     fieldError,
-    h('p', { class: 'footer' }, 'Checks your latest 10 standard games on this device. Your username is sent only to the site you pick.'),
-    h('button', { class: 'button' }, 'Find my blunders'),
+    h('button', { class: 'button' }, ...label('search', 'Find my blunders')),
+    h('p', { class: 'footer' }, 'Analysis runs on this device. Your username is sent only to the site you pick.'),
   )
 
   input.addEventListener('input', () => setFieldError(''))
@@ -63,11 +64,12 @@ export function importScreen(): HTMLElement {
     if (done === null) bar.removeAttribute('aria-valuenow')
     else bar.setAttribute('aria-valuenow', String(Math.round(done * 100)))
   }
-  const step = h('p', { class: 'step', 'aria-live': 'polite' })
+  const step = h('h2', { class: 'headline', 'aria-live': 'polite' })
+  const against = h('p', { class: 'detail' })
   const detail = h('p', { class: 'detail' })
   const count = h('p', { class: 'found' })
   const stopButton = h('button', { class: 'button tonal', type: 'button', onclick: () => void stop() }, 'Stop')
-  const progress = h('section', { class: 'card', 'aria-label': 'Analysis' }, step, bar, detail, count, stopButton)
+  const progress = h('section', { class: 'card', 'aria-label': 'Analysis' }, h('div', {}, step, against), bar, h('div', { class: 'between' }, detail, count), stopButton, h('p', { class: 'detail' }, 'Keep the app open. Finished games are saved as you go.'))
 
   const notice = h('div', { 'aria-live': 'polite' })
   const resume = h('div')
@@ -80,13 +82,15 @@ export function importScreen(): HTMLElement {
     stopButton.disabled = s.phase === 'stopping'
     stopButton.textContent = s.phase === 'stopping' ? 'Stopping…' : 'Stop'
     if (s.games) {
-      setText(step, `Game ${s.game} of ${s.games}, against ${s.opponent}`)
+      setText(step, `Game ${s.game} of ${s.games}`)
+      against.textContent = `vs ${s.opponent}`
       setBar((Math.max(s.game - 1, 0) + (s.moves ? s.move / s.moves : 0)) / s.games)
-      detail.textContent = s.moves ? `Move ${s.move} of ${s.moves}. Keep the app open.` : 'Starting the engine…'
+      detail.textContent = s.moves ? `Move ${s.move} of ${s.moves}` : 'Starting the engine…'
       count.classList.toggle('none', !s.found)
-      count.textContent = s.found ? `${plural(s.found, 'blunder')} found so far` : 'No blunders so far'
+      count.textContent = s.found ? `${plural(s.found, 'blunder')} found` : 'No blunders yet'
     } else {
       setText(step, 'Getting your games…')
+      against.textContent = ''
       setBar(null)
       detail.textContent = ''
       count.textContent = ''
@@ -94,7 +98,7 @@ export function importScreen(): HTMLElement {
     notice.replaceChildren()
     if (s.notice && !busy) {
       notice.append(
-        h('div', { class: `card notice ${s.notice.kind}` }, h('p', {}, s.notice.text), s.found > 0 && h('a', { class: 'button', href: '#puzzle' }, 'Solve puzzles')),
+        h('div', { class: `card notice ${s.notice.kind}` }, h('div', { class: 'notice-text' }, icon(s.notice.kind === 'error' ? 'alert' : s.notice.kind === 'done' ? 'solved' : 'info'), h('p', {}, s.notice.text)), s.found > 0 && h('a', { class: 'button', href: '#puzzle' }, ...label('next', 'Solve puzzles'))),
       )
     }
     if (busy) resume.replaceChildren()
@@ -120,7 +124,8 @@ export function importScreen(): HTMLElement {
     render()
   })
   render()
-  return screen('Import', notice, resume, progress, form)
+  const lead = h('p', { class: 'lead' }, 'Turn the mistakes in your latest 10 games into puzzles.')
+  return screen('Import', lead, notice, resume, progress, form)
 }
 
 /** Avoids repeating the same text to screen readers on every move. */

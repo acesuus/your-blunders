@@ -11,7 +11,8 @@ import { daysUntil, isDue, review } from '../schedule'
 import { engine } from '../session'
 import type { Puzzle } from '../types'
 import { haptic } from '../platform'
-import { h, icon, openDialog, plural, topBar } from './dom'
+import { h, label, openDialog, plural, topBar } from './dom'
+import { icon, type IconName } from './icons'
 
 type Phase = 'ask' | 'checking' | 'wrong' | 'solved' | 'revealed' | 'error'
 
@@ -32,19 +33,11 @@ export function puzzleScreen(): HTMLElement {
   const board = h('div', { class: 'board' })
   const feedback = h('div', { class: 'feedback', role: 'status' })
   const actions = h('div', { class: 'actions' })
-  const typed = h('input', { id: 'typed-move', type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'go' })
-  const typedError = h('p', { class: 'field-error', role: 'alert' })
-  const typeForm = h(
-    'details',
-    { class: 'type-move' },
-    h('summary', {}, 'Type a move instead'),
-    h('form', { onsubmit: submitTyped }, h('div', { class: 'field' }, h('label', { for: 'typed-move' }, 'Move'), typed), typedError, h('p', { class: 'footer' }, 'For example Nf3 or g1f3.'), h('button', { class: 'button tonal' }, 'Play move')),
-  )
   const play = h(
     'div',
     { class: 'play' },
     h('div', { class: 'bar inline' }, h('div', { class: 'bar-text' }, opponent, played), gameLink),
-    title, board, feedback, actions, typeForm,
+    title, board, feedback, actions,
   )
   const empty = h('div', { class: 'empty' })
   const root = h('section', { class: 'screen puzzle' }, play, empty)
@@ -60,9 +53,6 @@ export function puzzleScreen(): HTMLElement {
     play.hidden = !puzzle
     empty.hidden = Boolean(puzzle)
     if (!puzzle) return renderEmpty(all)
-    typed.value = ''
-    typedError.textContent = ''
-    typeForm.open = false
     if (!root.hidden) scrollTo(0, 0)
     setPhase('ask')
   }
@@ -72,9 +62,10 @@ export function puzzleScreen(): HTMLElement {
       const analyzed = (await allGames()).some((g) => g.status === 'done')
       empty.replaceChildren(
         topBar('Puzzles'),
+        h('span', { class: 'hero-icon' }, icon('puzzle')),
         h('h1', { class: 'large-title' }, analyzed ? 'No blunders to solve' : 'No puzzles yet'),
-        h('p', {}, analyzed ? 'Your analyzed games had no big mistakes. Import more games after you play.' : 'Import your games and each blunder becomes a puzzle here.'),
-        h('a', { class: 'button', href: '#import' }, 'Import games'),
+        h('p', { class: 'lead' }, analyzed ? 'Your analyzed games had no big mistakes. Import more games after you play.' : 'Import your games and each blunder becomes a puzzle here.'),
+        h('a', { class: 'button', href: '#import' }, ...label('import', 'Import games')),
       )
       return
     }
@@ -82,50 +73,60 @@ export function puzzleScreen(): HTMLElement {
     const left = daysUntil(day)
     empty.replaceChildren(
       topBar('Puzzles'),
+      h('span', { class: 'hero-icon' }, icon('allDone')),
       h('h1', { class: 'large-title' }, 'All done for today'),
-      h('p', {}, `${plural(all.filter((p) => p.due === day).length, 'puzzle')} will be ready ${left === 1 ? 'tomorrow' : `in ${left} days`}.`),
-      h('a', { class: 'button', href: '#import' }, 'Import more games'),
+      h('p', { class: 'lead' }, `${plural(all.filter((p) => p.due === day).length, 'puzzle')} will be ready ${left === 1 ? 'tomorrow' : `in ${left} days`}.`),
+      h('a', { class: 'button', href: '#import' }, ...label('import', 'Import more games')),
     )
   }
 
   function setPhase(to: Phase) {
     phase = to
     const p = puzzle!
-    title.replaceChildren('You played ', h('strong', {}, `${p.playedSan}??`), ' here. Find a better move.')
+    title.replaceChildren(h('span', { class: 'played' }, 'You played ', h('strong', {}, `${p.playedSan}??`), ' here.'), ' ', h('span', { class: 'task' }, 'Find a better move'))
     const date = new Date(p.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
     opponent.textContent = `vs ${p.opponent}`
     played.textContent = date
     gameLink.href = p.url
     gameLink.setAttribute('aria-label', `View this game on ${SITE_NAME[p.site]} (opens a new tab)`)
     feedback.className = `feedback ${to}`
-    const mark = to === 'solved' ? 'check' : to === 'wrong' || to === 'error' ? 'cross' : null
-    feedback.replaceChildren(...(mark ? [icon(mark)] : []), h('p', {}, ...message(p)))
+    feedback.replaceChildren(...message(p))
     actions.replaceChildren(...buttons())
-    typeForm.hidden = to !== 'ask'
     drawBoard(p)
   }
 
-  function message(p: Puzzle): (Node | string)[] {
-    const later = () => h('span', {}, `Back ${daysUntil(p.due) === 1 ? 'tomorrow' : `in ${daysUntil(p.due)} days`}.`)
+  /** One row under the board: a mark, what happened, and what comes next. */
+  function message(p: Puzzle): Node[] {
+    const side = p.color === 'w' ? 'White' : 'Black'
+    const days = daysUntil(p.due)
+    const later = h('p', { class: 'detail with-icon' }, icon('calendar'), days === 1 ? 'Back tomorrow' : `Back in ${days} days`)
+    const row = (mark: Node, headline: string, detail: Node | string) => [
+      mark,
+      h('div', { class: 'result' }, h('p', { class: 'headline' }, headline), typeof detail === 'string' ? h('p', { class: 'detail' }, detail) : detail),
+    ]
+    const badge = (name: IconName) => h('span', { class: 'mark' }, icon(name))
+    const king = document.createElement('piece')
+    king.className = `king ${side.toLowerCase()}`
+    const turn = h('span', { class: 'turn cg-wrap', 'aria-hidden': 'true' }, king)
     switch (phase) {
-      case 'ask': return [`${p.color === 'w' ? 'White' : 'Black'} to move. Tap or drag a piece.`]
-      case 'checking': return [`Checking ${tried}…`]
-      case 'wrong': return [h('strong', {}, tried === p.playedSan ? `${tried} is the move you played.` : `${tried} gives too much away.`), later()]
-      case 'solved': return [h('strong', {}, tried === p.bestSan ? `${tried} is the best move.` : `${tried} works. ${p.bestSan} is even better.`), later()]
-      case 'revealed': return [h('strong', {}, `${p.bestSan} was the move.`), later()]
-      case 'error': return [h('strong', {}, `Couldn’t check ${tried}.`), h('span', {}, `${failure} This attempt doesn’t count.`)]
+      case 'ask': return [...row(turn, `${side} to move`, 'Tap or drag a piece'), h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Type a move', onclick: () => void typeMove() }, icon('keyboard'))]
+      case 'checking': return row(turn, `Checking ${tried}…`, 'Asking the engine')
+      case 'wrong': return row(badge('cross'), tried === p.playedSan ? `${tried} is the move you played` : `${tried} gives too much away`, later)
+      case 'solved': return row(badge('check'), tried === p.bestSan ? `${tried} is the best move` : `${tried} works`, tried === p.bestSan ? later : h('p', { class: 'detail' }, `${p.bestSan} is even better. ${later.textContent}`))
+      case 'revealed': return row(badge('hint'), `${p.bestSan} was the move`, later)
+      case 'error': return row(badge('alert'), `Couldn’t check ${tried}`, `${failure} This attempt doesn’t count.`)
     }
   }
 
   function buttons(): Node[] {
-    const button = (label: string, onclick: () => void, kind = '') => h('button', { type: 'button', class: `button ${kind}`, onclick }, label)
-    const answer = button('Show answer', () => void reveal(), 'tonal')
+    const button = (name: IconName, text: string, onclick: () => void, kind = '') => h('button', { type: 'button', class: `button ${kind}`, onclick }, ...label(name, text))
+    const answer = button('hint', 'Show answer', () => void reveal(), 'tonal')
     switch (phase) {
       case 'ask': return [answer]
-      case 'checking': return [h('button', { type: 'button', class: 'button tonal', disabled: true }, 'Show answer')]
+      case 'checking': return [h('button', { type: 'button', class: 'button tonal', disabled: true }, ...label('hint', 'Show answer'))]
       case 'wrong':
-      case 'error': return [button('Try again', () => setPhase('ask')), answer]
-      default: return [button('Next puzzle', () => void next().then(() => (puzzle ? title.focus({ preventScroll: true }) : undefined)))]
+      case 'error': return [button('retry', 'Try again', () => setPhase('ask')), answer]
+      default: return [button('next', 'Next puzzle', () => void next().then(() => (puzzle ? title.focus({ preventScroll: true }) : undefined)))]
     }
   }
 
@@ -188,22 +189,35 @@ export function puzzleScreen(): HTMLElement {
     else setPhase('ask')
   }
 
-  function submitTyped(event: Event) {
-    event.preventDefault()
-    if (!puzzle || phase !== 'ask') return
-    const text = typed.value.trim()
-    let move: Move | null = playUci(new Chess(puzzle.fen), text.toLowerCase())
-    if (!move) {
-      try {
-        move = new Chess(puzzle.fen).move(text)
-      } catch {
-        typedError.textContent = `“${text}” isn’t a legal move here. Try a move like Nf3 or g1f3.`
-        return
-      }
+  function legalMove(fen: string, text: string): Move | null {
+    const move = playUci(new Chess(fen), text.toLowerCase())
+    if (move) return move
+    try {
+      return new Chess(fen).move(text)
+    } catch {
+      return null
     }
-    typed.value = ''
-    typedError.textContent = ''
-    void attempt(move).then(() => actions.querySelector('button')?.focus())
+  }
+
+  /** A way to answer without the board, for keyboards and screen readers. */
+  async function typeMove() {
+    const p = puzzle!
+    const input = h('input', { id: 'typed-move', type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', autofocus: true, 'aria-describedby': 'typed-error' })
+    const error = h('p', { id: 'typed-error', class: 'field-error', role: 'alert' })
+    input.addEventListener('input', () => (error.textContent = ''))
+    const answer = openDialog('alert', 'Type a move', 'For example Nf3 or g1f3.', [
+      h('button', { type: 'button', class: 'text-button', onclick: (e: Event) => (e.target as Element).closest('dialog')!.close('') }, 'Cancel'),
+      h('button', { value: 'play', class: 'text-button strong' }, 'Play move'),
+    ], [h('div', { class: 'field' }, h('label', { for: 'typed-move' }, 'Move'), input), error])
+    input.form!.addEventListener('submit', (event) => {
+      if (legalMove(p.fen, input.value.trim())) return
+      event.preventDefault()
+      error.textContent = input.value.trim() ? `“${input.value.trim()}” isn’t a legal move here.` : 'Enter a move first.'
+      input.focus()
+    })
+    if ((await answer) !== 'play' || puzzle !== p || phase !== 'ask') return
+    await attempt(legalMove(p.fen, input.value.trim())!)
+    actions.querySelector('button')?.focus()
   }
 
   async function attempt(move: Move) {

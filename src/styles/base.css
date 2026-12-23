@@ -17,12 +17,15 @@ body { margin: 0; }
 h1, h2, p, dl, dd { margin: 0; }
 button, input { font: inherit; color: inherit; touch-action: manipulation; }
 button { background: none; border: 0; padding: 0; cursor: pointer; }
-nav, button, .button, .bar, .row, summary, legend, .segmented { user-select: none; -webkit-user-select: none; }
+nav, button, .button, .bar, .row, legend, .segmented { user-select: none; -webkit-user-select: none; }
 nav a, a.row, .button { -webkit-touch-callout: none; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 h1:focus { outline: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.icon { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.icon { flex: none; display: block; width: 24px; height: 24px; fill: currentColor; }
+/* Class names used inside the Ionicons files. */
+.ionicon-fill-none { fill: none; stroke: currentColor; }
+.ionicon-stroke-width { stroke: currentColor; stroke-width: 34px; }
 
 main {
   overflow-x: clip; max-width: 480px; min-height: 100dvh; margin: 0 auto;
@@ -57,7 +60,7 @@ main {
 .card { display: grid; gap: 12px; padding: 16px; border-radius: var(--card-radius); background: var(--card); }
 .notice { margin-bottom: 16px; }
 .notice.error { background: var(--danger-bg); color: var(--on-danger-bg); }
-.step, .toast p, .bar-title { overflow-wrap: anywhere; }
+.toast p, .bar-title { overflow-wrap: anywhere; }
 .found { color: var(--danger); font-variant-numeric: tabular-nums; }
 .found.none { color: var(--text-2); }
 .found:empty, .card .detail:empty { display: none; }
@@ -70,29 +73,50 @@ main {
 .row { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; text-decoration: none; color: var(--text); }
 .row.danger { color: var(--danger); }
 .row-text { flex: 1; min-width: 0; display: grid; }
-.icon-chevron { color: var(--text-3); }
+.chevron { color: var(--text-3); }
+.glyph { flex: none; display: grid; place-items: center; }
 
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 24px; }
 .stats .card { gap: 2px; }
+.stats dt { display: flex; align-items: center; gap: 8px; }
+.stats dt .icon { width: 20px; height: 20px; color: var(--tint-text); }
 .stats .card:first-child { grid-column: 1 / -1; }
 .stats .value { font-variant-numeric: tabular-nums; }
 
-/* Puzzle */
-.puzzle h1:not(.large-title) { margin: 0 0 8px; text-wrap: balance; }
-.puzzle h1 strong { color: var(--blunder); white-space: nowrap; }
+/* Type roles. Each platform sets the sizes. */
+.lead { margin-bottom: 24px; color: var(--text-2); text-wrap: pretty; }
+.headline { font-size: var(--headline); line-height: 1.3; font-weight: var(--strong); overflow-wrap: anywhere; }
+.with-icon { display: flex; align-items: center; gap: 6px; }
+.with-icon .icon { width: 1.15em; height: 1.15em; }
+.between { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.notice-text { display: flex; gap: 12px; }
+.notice.done .icon { color: var(--tint-text); }
+.button { gap: 8px; }
+.button .icon { width: 20px; height: 20px; }
+.button .icon, .button span { position: relative; }
+.hero-icon { display: grid; place-items: center; width: 72px; height: 72px; margin: 24px 0 20px; border-radius: 24px; background: var(--tonal); color: var(--on-tonal); }
+.hero-icon .icon { width: 36px; height: 36px; }
+
+/* Puzzle: context in the bar, then the task, the board, what happened, and the next step. */
+.puzzle h1:not(.large-title) { margin: 0 0 10px; font-size: inherit; line-height: inherit; font-weight: 400; letter-spacing: inherit; }
+.played, .task { display: block; }
+.played { font-size: var(--detail); line-height: 1.4; color: var(--text-2); }
+.played strong { font-size: 1.0625rem; font-weight: 700; color: var(--blunder); white-space: nowrap; }
+.task { font-size: var(--task); line-height: 1.2; font-weight: var(--strong); }
 /* Edge to edge, but shrinks on short screens so the main button is never behind the tab bar. */
-.board { --size: min(100vw, 480px, max(260px, calc(100svh - var(--puzzle-chrome) - var(--safe-top) - var(--safe-bottom)))); position: relative; width: var(--size); height: var(--size); margin-inline: calc(50% - var(--size) / 2); }
-.feedback { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 4px 0; }
-.feedback strong { display: block; }
-.feedback .icon { padding: 4px; border-radius: 50%; width: 28px; height: 28px; stroke-width: 3; color: var(--bg); background: var(--danger); }
-.feedback.solved .icon { background: var(--tint); color: var(--on-tint); }
-.feedback.solved strong { color: var(--tint-text); }
-.feedback.wrong strong, .feedback.error strong { color: var(--danger); }
+.board { --size: min(100vw, 480px, max(248px, calc(100svh - var(--puzzle-chrome) - var(--safe-top) - var(--safe-bottom)))); position: relative; width: var(--size); height: var(--size); margin-inline: calc(50% - var(--size) / 2); }
+.feedback { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 6px 0; }
+.result { flex: 1; min-width: 0; }
+.turn, .mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; }
+.turn { background: var(--square-dark); }
+.turn piece { position: static; display: block; width: 32px; height: 32px; }
+.mark { background: var(--danger-bg); color: var(--on-danger-bg); }
+.solved .mark { background: var(--tint); color: var(--on-tint); }
+.revealed .mark { background: var(--tonal); color: var(--on-tonal); }
+.feedback.solved .headline { color: var(--tint-text); }
+.feedback.wrong .headline, .feedback.error .headline { color: var(--danger); }
 .actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
 .actions .button { padding-inline: 8px; }
-.type-move summary { display: flex; align-items: center; justify-content: center; min-height: 48px; color: var(--tint-text); cursor: pointer; list-style: none; }
-.type-move summary::-webkit-details-marker { display: none; }
-.empty > p { margin-bottom: 24px; color: var(--text-2); }
 
 cg-board { background: repeating-conic-gradient(var(--square-dark) 0 25%, var(--square-light) 0 50%) 0 0 / 25% 25%; }
 cg-board square.move-dest { background: radial-gradient(rgba(16, 40, 28, 0.55) 20%, transparent 21%); cursor: pointer; }
@@ -110,6 +134,8 @@ cg-board square.check { background: radial-gradient(rgba(200, 20, 10, 0.95) 0, r
 dialog { border: 0; color: var(--text); background: var(--sheet); }
 dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .alert { width: min(312px, calc(100vw - 48px)); }
+/* Leaves room for the on-screen keyboard. */
+.alert:has(input) { margin-top: 14vh; }
 .sheet { width: min(480px, 100vw); max-width: none; margin: auto auto 0; padding-bottom: calc(16px + var(--safe-bottom)); }
 .sheet .dialog-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .sheet .text-button { grid-column: 1 / -1; }
@@ -127,7 +153,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 /* Tab bar */
 nav { position: fixed; z-index: 10; display: flex; justify-content: center; }
 nav a { position: relative; flex: 1; display: grid; place-content: center; justify-items: center; text-decoration: none; color: var(--text-2); }
-nav a[aria-current] .icon-puzzle, nav a[aria-current] .icon-progress, nav a[aria-current] .icon-settings { fill: currentColor; }
+nav a:not([aria-current]) .icon + .icon, nav a[aria-current] .icon:first-child { display: none; }
 .tab-icon { position: relative; display: grid; place-items: center; }
 .badge { position: absolute; background: var(--badge); color: var(--on-badge); text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 
