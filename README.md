@@ -53,6 +53,8 @@ If you deploy without the workflow, set `VITE_SOURCE_URL` to your public reposit
 | Spaced repetition | `src/schedule.ts` |
 | IndexedDB storage, backup | `src/db.ts`, `src/backup.ts` |
 | Screens | `src/ui/` |
+| Platform detection, install prompt | `src/platform.ts` |
+| iOS and Material 3 styles | `src/styles/` |
 
 - Each of your moves gets a quick search (150 ms per position) before and after the move. Drops of 0.12 or more in win chance are searched again for 700 ms, and a puzzle is saved when the confirmed drop is at least 0.20.
 - Searches are limited by time, so a slower phone searches less deeply and results can differ between devices.
@@ -60,6 +62,8 @@ If you deploy without the workflow, set `VITE_SOURCE_URL` to your public reposit
 - The first answer sets the next review: 1, 3, 7, 16, then 35 days if correct, tomorrow if wrong or revealed. Retries never change the schedule.
 - Requests go out one at a time, with a one-second pause between Chess.com monthly archives.
 - Lichess answers 404 both for unknown users and for clients it takes for crawlers, so the app checks the profile before saying a user does not exist.
+- The interface follows the device: iOS conventions on iPhone and iPad, Material 3 on Android and everything else. Both have light and dark themes. The markup is shared; the differences are in `src/styles/ios.css` and `src/styles/android.css`.
+- `public/screenshots/` holds the images Android shows in its install sheet. They are not cached for offline use.
 - The PNG icons are committed. After editing `public/icons/icon.svg`, regenerate them with `node scripts/make-icons.cjs` (needs Playwright).
 
 ## Licence

@@ -10,7 +10,8 @@ import { SITE_NAME } from '../importer'
 import { daysUntil, isDue, review } from '../schedule'
 import { engine } from '../session'
 import type { Puzzle } from '../types'
-import { ask, h, plural } from './dom'
+import { haptic } from '../platform'
+import { h, icon, openDialog, plural, topBar } from './dom'
 
 type Phase = 'ask' | 'checking' | 'wrong' | 'solved' | 'revealed' | 'error'
 
@@ -25,7 +26,9 @@ export function puzzleScreen(): HTMLElement {
   let loading = false
 
   const title = h('h1', { tabindex: '-1' })
-  const meta = h('p', { class: 'meta' })
+  const opponent = h('span', { class: 'bar-title' })
+  const played = h('span', { class: 'bar-subtitle' })
+  const gameLink = h('a', { class: 'icon-button', target: '_blank', rel: 'noopener noreferrer' }, icon('external'))
   const board = h('div', { class: 'board' })
   const feedback = h('div', { class: 'feedback', role: 'status' })
   const actions = h('div', { class: 'actions' })
@@ -35,9 +38,14 @@ export function puzzleScreen(): HTMLElement {
     'details',
     { class: 'type-move' },
     h('summary', {}, 'Type a move instead'),
-    h('form', { onsubmit: submitTyped }, h('label', { for: 'typed-move', class: 'label' }, 'Move, such as Nf3 or g1f3'), h('div', { class: 'row' }, typed, h('button', { class: 'button secondary' }, 'Play move')), typedError),
+    h('form', { onsubmit: submitTyped }, h('div', { class: 'field' }, h('label', { for: 'typed-move' }, 'Move'), typed), typedError, h('p', { class: 'footer' }, 'For example Nf3 or g1f3.'), h('button', { class: 'button tonal' }, 'Play move')),
   )
-  const play = h('div', { class: 'play' }, title, meta, board, feedback, actions, typeForm)
+  const play = h(
+    'div',
+    { class: 'play' },
+    h('div', { class: 'bar inline' }, h('div', { class: 'bar-text' }, opponent, played), gameLink),
+    title, board, feedback, actions, typeForm,
+  )
   const empty = h('div', { class: 'empty' })
   const root = h('section', { class: 'screen puzzle' }, play, empty)
 
@@ -54,6 +62,8 @@ export function puzzleScreen(): HTMLElement {
     if (!puzzle) return renderEmpty(all)
     typed.value = ''
     typedError.textContent = ''
+    typeForm.open = false
+    if (!root.hidden) scrollTo(0, 0)
     setPhase('ask')
   }
 
@@ -61,7 +71,8 @@ export function puzzleScreen(): HTMLElement {
     if (!all.length) {
       const analyzed = (await allGames()).some((g) => g.status === 'done')
       empty.replaceChildren(
-        h('h1', {}, analyzed ? 'No blunders to solve' : 'No puzzles yet'),
+        topBar('Puzzles'),
+        h('h1', { class: 'large-title' }, analyzed ? 'No blunders to solve' : 'No puzzles yet'),
         h('p', {}, analyzed ? 'Your analyzed games had no big mistakes. Import more games after you play.' : 'Import your games and each blunder becomes a puzzle here.'),
         h('a', { class: 'button', href: '#import' }, 'Import games'),
       )
@@ -70,7 +81,8 @@ export function puzzleScreen(): HTMLElement {
     const day = all.map((p) => p.due).sort()[0]!
     const left = daysUntil(day)
     empty.replaceChildren(
-      h('h1', {}, 'All done for today'),
+      topBar('Puzzles'),
+      h('h1', { class: 'large-title' }, 'All done for today'),
       h('p', {}, `${plural(all.filter((p) => p.due === day).length, 'puzzle')} will be ready ${left === 1 ? 'tomorrow' : `in ${left} days`}.`),
       h('a', { class: 'button', href: '#import' }, 'Import more games'),
     )
@@ -81,13 +93,13 @@ export function puzzleScreen(): HTMLElement {
     const p = puzzle!
     title.replaceChildren('You played ', h('strong', {}, `${p.playedSan}??`), ' here. Find a better move.')
     const date = new Date(p.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-    meta.replaceChildren(
-      h('span', { class: 'who' }, `vs ${p.opponent}`),
-      h('span', {}, date),
-      h('a', { href: p.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `View this game on ${SITE_NAME[p.site]} (opens a new tab)` }, 'View game'),
-    )
+    opponent.textContent = `vs ${p.opponent}`
+    played.textContent = date
+    gameLink.href = p.url
+    gameLink.setAttribute('aria-label', `View this game on ${SITE_NAME[p.site]} (opens a new tab)`)
     feedback.className = `feedback ${to}`
-    feedback.replaceChildren(...message(p))
+    const mark = to === 'solved' ? 'check' : to === 'wrong' || to === 'error' ? 'cross' : null
+    feedback.replaceChildren(...(mark ? [icon(mark)] : []), h('p', {}, ...message(p)))
     actions.replaceChildren(...buttons())
     typeForm.hidden = to !== 'ask'
     drawBoard(p)
@@ -107,10 +119,10 @@ export function puzzleScreen(): HTMLElement {
 
   function buttons(): Node[] {
     const button = (label: string, onclick: () => void, kind = '') => h('button', { type: 'button', class: `button ${kind}`, onclick }, label)
-    const answer = button('Show answer', () => void reveal(), 'secondary')
+    const answer = button('Show answer', () => void reveal(), 'tonal')
     switch (phase) {
       case 'ask': return [answer]
-      case 'checking': return [h('button', { type: 'button', class: 'button secondary', disabled: true }, 'Show answer')]
+      case 'checking': return [h('button', { type: 'button', class: 'button tonal', disabled: true }, 'Show answer')]
       case 'wrong':
       case 'error': return [button('Try again', () => setPhase('ask')), answer]
       default: return [button('Next puzzle', () => void next().then(() => (puzzle ? title.focus({ preventScroll: true }) : undefined)))]
@@ -151,6 +163,8 @@ export function puzzleScreen(): HTMLElement {
     if (!ground) ground = Chessground(board, config)
     else ground.set(config)
     if (phase !== 'ask') ground.stop()
+    // The prompt above can wrap to one line or two and move the board, so drop the cached position.
+    ground.state.dom.bounds.clear()
   }
 
   async function onBoardMove(from: Key, to: Key) {
@@ -158,10 +172,15 @@ export function puzzleScreen(): HTMLElement {
     const options = new Chess(p.fen).moves({ verbose: true }).filter((m) => m.from === from && m.to === to)
     let move = options[0]
     if (options.length > 1) {
-      const piece = await ask('Promote to', '', [
-        { label: 'Queen', value: 'q' }, { label: 'Rook', value: 'r', class: 'button secondary' },
-        { label: 'Bishop', value: 'b', class: 'button secondary' }, { label: 'Knight', value: 'n', class: 'button secondary' },
-      ], 'Cancel')
+      const side = p.color === 'w' ? 'white' : 'black'
+      const piece = await openDialog('sheet', 'Promote to', '', [
+        ...(['queen', 'rook', 'bishop', 'knight'] as const).map((role) => {
+          const art = document.createElement('piece')
+          art.className = `${role} ${side}`
+          return h('button', { value: role === 'knight' ? 'n' : role[0], class: 'piece-choice' }, h('span', { class: 'cg-wrap', 'aria-hidden': 'true' }, art), `${role[0]!.toUpperCase()}${role.slice(1)}`)
+        }),
+        h('button', { value: '', class: 'text-button' }, 'Cancel'),
+      ])
       if (puzzle !== p) return
       move = options.find((m) => m.promotion === piece)
     }
@@ -201,6 +220,7 @@ export function puzzleScreen(): HTMLElement {
     }
     if (puzzle !== p) return
     await record(correct)
+    haptic(correct ? 'success' : 'error')
     setPhase(correct ? 'solved' : 'wrong')
   }
 

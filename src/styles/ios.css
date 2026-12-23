@@ -1,0 +1,85 @@
+/* iOS: large titles, inset grouped lists, capsule controls and a floating glass tab bar. */
+:root[data-platform='ios'] {
+  --bg: #f2f2f7; --card: #fff; --sheet: #fff; --text: #000; --text-2: #66666b; --text-3: #c4c4c7;
+  --tint: #1f6f4a; --on-tint: #fff; --tint-text: #1f6f4a; --tonal: #dfe9e4; --on-tonal: #17583a;
+  --danger: #c4001a; --danger-bg: #fde3e4; --on-danger-bg: #8c0012; --badge: #d70015; --on-badge: #fff;
+  --line: rgba(60, 60, 67, 0.29); --track-bg: #dcdce1; --glass: rgba(255, 255, 255, 0.78); --glass-line: rgba(0, 0, 0, 0.08); --pressed: #e2e2e7;
+  --focus: #0a5fd6; --segment: #e3e3e8; --thumb: #fff;
+  --bar: 50px; --nav-space: 86px; --puzzle-chrome: 282px; --card-radius: 24px; --track: 6px;
+  font: 400 17px/1.35 -apple-system, system-ui, 'Helvetica Neue', sans-serif;
+  letter-spacing: -0.01em;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-platform='ios'] {
+    --bg: #000; --card: #1c1c1e; --sheet: #1c1c1e; --text: #fff; --text-2: #a1a1a8; --text-3: #5a5a5f;
+    --tint: #4cc38a; --on-tint: #00210f; --tint-text: #5bcf98; --tonal: #1d3a2c; --on-tonal: #8fe3b8;
+    --danger: #ff6b64; --danger-bg: #3d1214; --on-danger-bg: #ffb3ae; --badge: #ff453a; --on-badge: #000;
+    --line: rgba(84, 84, 88, 0.65); --track-bg: #3a3a3c; --glass: rgba(38, 38, 40, 0.78); --glass-line: rgba(255, 255, 255, 0.14); --pressed: #2c2c2e;
+    --focus: #6cb0ff; --segment: #1c1c1e; --thumb: #636366;
+  }
+}
+/* Follows the reader's text size setting on iPhone. */
+@supports (font: -apple-system-body) {
+  :root[data-platform='ios'] { font: -apple-system-body; line-height: 1.35; }
+}
+[data-platform='ios'] {
+  .bar::before { content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0; background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); border-bottom: 0.5px solid var(--line); transition: opacity 0.15s; }
+  &[data-scrolled] .bar::before { opacity: 1; }
+  .bar-text { text-align: center; padding: 0 44px; }
+  .bar.inline .bar-text { padding: 0 0 0 48px; }
+  .bar-title { font-weight: 600; }
+  .bar-subtitle { font-size: 0.75rem; color: var(--text-2); }
+  .icon-button { margin-right: -8px; }
+  .large-title { margin: -6px 0 14px; font-size: 2rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; }
+  .puzzle h1:not(.large-title) { font-size: 1rem; line-height: 1.35; font-weight: 600; text-align: center; }
+
+  .button { font-weight: 600; transition: opacity 0.1s, transform 0.15s; }
+  .button:active, .icon-button:active, summary:active { opacity: 0.6; }
+  .text-button { font-weight: 500; color: var(--tint-text); }
+  .row:is(button, a):active { background: var(--pressed); }
+
+  .segmented > div { padding: 3px; border-radius: 24px; background: var(--segment); }
+  .segmented label { min-height: 44px; border-radius: 22px; }
+  .segmented span { font-weight: 500; font-size: 0.9375rem; border-radius: inherit; transition: background 0.2s; }
+  .segmented :checked + span { background: var(--thumb); font-weight: 600; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14); }
+  .field { display: flex; align-items: center; gap: 12px; margin-top: 20px; padding: 0 16px; border-radius: var(--card-radius); background: var(--card); }
+  .field label { flex: none; }
+  .field input { flex: 1; min-width: 0; min-height: 52px; border: 0; border-radius: 0; background: none; text-align: right; caret-color: var(--tint); }
+  .field:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .field input:focus-visible { outline: none; }
+  .field input::placeholder { color: var(--text-2); opacity: 1; }
+  .field-error:not(:empty), .footer { padding: 8px 16px 0; font-size: 0.8125rem; }
+  form > .button { margin-top: 20px; }
+  .type-move .field { margin-top: 0; }
+
+  .step, .found:not(.none), dt { font-weight: 600; }
+  .detail { font-size: 0.875rem; }
+  .group h2 { padding: 0 16px 8px; font-size: 1.0625rem; font-weight: 600; }
+  .rows { overflow: hidden; border-radius: var(--card-radius); background: var(--card); }
+  .row { min-height: 52px; padding: 8px 16px; }
+  .row + .row::before { content: ''; position: absolute; top: 0; left: 16px; right: 16px; border-top: 0.5px solid var(--line); }
+  button.row:not(.danger), .icon-share { color: var(--tint-text); }
+  .icon-chevron { width: 18px; height: 18px; stroke-width: 2.6; }
+  .stats .value { font-size: 2.125rem; line-height: 1.2; font-weight: 700; }
+
+  .alert { padding: 22px 16px 16px; border-radius: 34px; }
+  .alert h2 { padding: 0 8px; font-size: 1.0625rem; font-weight: 600; }
+  .alert p { padding: 6px 8px 0; font-size: 0.9375rem; }
+  .alert .dialog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; }
+  .alert .text-button { border-radius: 24px; background: var(--pressed); color: var(--text); }
+  .alert .text-button.danger { color: var(--danger); font-weight: 600; }
+  .sheet { padding: 20px 16px; border-radius: 34px; width: min(464px, calc(100vw - 16px)); margin-bottom: calc(8px + var(--safe-bottom)); }
+  .sheet h2 { margin-bottom: 14px; font-size: 1.0625rem; font-weight: 600; text-align: center; }
+
+  .toast { width: auto; padding: 0 20px; border-radius: 26px; background: var(--glass); border: 0.5px solid var(--glass-line); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16); -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); font-size: 0.9375rem; }
+  .toast button { margin-right: -12px; font-weight: 600; color: var(--tint-text); }
+
+  nav { inset: auto 0 calc(12px + var(--safe-bottom) * 0.6); width: min(400px, calc(100vw - 32px)); height: 62px; margin: 0 auto; padding: 4px; border-radius: 31px; background: var(--glass); border: 0.5px solid var(--glass-line); box-shadow: 0 6px 28px rgba(0, 0, 0, 0.14); -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); }
+  nav a { gap: 1px; border-radius: 27px; color: var(--text); transition: background 0.2s; }
+  nav a[aria-current] { color: var(--tint-text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .tab-label { font-size: 11px; font-weight: 600; letter-spacing: 0; }
+  .badge { top: -5px; left: 15px; min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 12px; line-height: 18px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-platform='ios'] { --glass: var(--card); }
+}

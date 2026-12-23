@@ -12,5 +12,10 @@ const svg = readFileSync(join(dir, 'icon.svg'), 'utf8')
     await page.setContent(`<style>*{margin:0}svg{display:block;width:100vw;height:100vh}</style>${svg}`)
     await page.screenshot({ path: join(dir, `${name}.png`) })
   }
+  // Android themed icons use only the shape, so drop the background.
+  const mono = await browser.newPage({ viewport: { width: 512, height: 512 } })
+  const shape = svg.replace(/<rect[^>]*>/, '').replace(/#(edf0dc|f0604f)/g, '#fff')
+  await mono.setContent(`<style>*{margin:0}svg{display:block;width:100vw;height:100vh}</style>${shape}`)
+  await mono.screenshot({ path: join(dir, 'monochrome-512.png'), omitBackground: true })
   await browser.close()
 })()
