@@ -41,11 +41,11 @@ export interface Puzzle {
   /** Win chance (0 to 1) for the user, before and after the blunder. */
   winBefore: number
   winAfter: number
-  /** Successful reviews in a row. */
+  /** 0 until solved on the first try. Older versions kept counting, so it can be above 1. */
   stage: number
-  /** Local calendar day, YYYY-MM-DD. */
+  /** Local calendar day, YYYY-MM-DD, from which an unsolved puzzle is asked. */
   due: string
-  /** Found an acceptable move at least once. */
+  /** Found an acceptable move at least once, retries included. See isSolved() for what counts. */
   solved: boolean
   lastReviewed: number | null
 }

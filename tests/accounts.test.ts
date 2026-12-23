@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { accountsIn } from '../src/accounts'
-import { forecast, todaysReviews } from '../src/schedule'
+import { todaysReviews } from '../src/schedule'
 import type { GameRecord, Puzzle } from '../src/types'
 
 const game = (site: GameRecord['site'], username: string, playedAt: number) => ({ site, username, playedAt }) as GameRecord
@@ -24,9 +24,5 @@ describe('summaries', () => {
     const today = new Date(2026, 0, 30, 0, 5)
     const list = [at('2026-02-02', 2, today), at('2026-01-31', 0, today), at('2026-01-31', 1, new Date(2026, 0, 29, 23, 55)), at('2026-01-30')]
     expect(todaysReviews(list, now)).toEqual({ total: 2, right: 1 })
-  })
-  it('counts overdue puzzles as today and crosses the month', () => {
-    const list = ['2026-01-02', '2026-01-30', '2026-01-31', '2026-02-05', '2026-02-06'].map((d) => at(d))
-    expect(forecast(list, 7, now).map((d) => d.count)).toEqual([2, 1, 0, 0, 0, 0, 1])
   })
 })

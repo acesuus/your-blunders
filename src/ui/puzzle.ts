@@ -7,7 +7,7 @@ import { playUci } from '../chess'
 import { allGames, allPuzzles, savePuzzle } from '../db'
 import { emit, on } from '../events'
 import { SITE_NAME } from '../importer'
-import { daysUntil, isDue, review, todaysReviews } from '../schedule'
+import { isDue, isSolved, review, todaysReviews } from '../schedule'
 import { engine } from '../session'
 import type { Puzzle } from '../types'
 import { haptic } from '../platform'
@@ -19,7 +19,7 @@ type Phase = 'ask' | 'checking' | 'wrong' | 'solved' | 'revealed' | 'error'
 export function puzzleScreen(): HTMLElement {
   let puzzle: Puzzle | null = null
   let phase: Phase = 'ask'
-  /** Only the first attempt at a puzzle may change its schedule. */
+  /** Only the first attempt at a puzzle counts. */
   let attempted = false
   let tried = ''
   let failure = ''
@@ -67,24 +67,21 @@ export function puzzleScreen(): HTMLElement {
       )
       return
     }
-    const day = all.map((p) => p.due).sort()[0]!
-    const left = daysUntil(day)
     const { total, right } = todaysReviews(all)
-    // Missed puzzles first, because those are the ones to think about.
-    const back = all.filter((p) => p.due === day).sort((a, b) => a.stage - b.stage || b.playedAt - a.playedAt)
+    const back = all.filter((p) => !isSolved(p)).sort((a, b) => b.playedAt - a.playedAt)
     const listed = back.length > 4 ? back.slice(0, 3) : back
-    empty.replaceChildren(
+    empty.replaceChildren(...[
       topBar('Puzzles'),
       h('div', { class: 'recap' },
         total ? h('span', { class: 'big', 'aria-hidden': 'true' }, `${right}/${total}`) : h('span', { class: 'hero-icon' }, icon('allDone')),
-        h('h1', { class: 'large-title' }, 'Done for today'),
+        h('h1', { class: 'large-title' }, back.length ? 'Done for today' : 'All blunders solved'),
         total > 0 && h('p', { class: 'detail' }, `${right} of ${total} right on the first try`)),
-      h('section', { class: 'card' },
-        h('h2', { class: 'headline' }, `Coming back ${left === 1 ? 'tomorrow' : `in ${left} days`}`),
+      back.length > 0 && h('section', { class: 'card' },
+        h('h2', { class: 'headline' }, 'Coming back tomorrow'),
         h('ul', { class: 'coming' }, ...listed.map((p) => h('li', {}, h('span', { class: 'pill' }, `${p.playedSan}??`), h('span', { class: 'detail' }, `vs ${p.opponent}`)))),
         back.length > listed.length && h('p', { class: 'detail' }, `and ${back.length - listed.length} more`)),
       h('a', { class: 'button', href: '#import' }, ...label('import', 'Import more games')),
-    )
+    ].filter((n) => n !== false))
   }
 
   function setPhase(to: Phase) {
@@ -102,8 +99,7 @@ export function puzzleScreen(): HTMLElement {
   /** One row under the board: a mark, what happened, and what comes next. */
   function message(p: Puzzle): Node[] {
     const side = p.color === 'w' ? 'White' : 'Black'
-    const days = daysUntil(p.due)
-    const later = h('p', { class: 'detail with-icon' }, icon('calendar'), days === 1 ? 'Back tomorrow' : `Back in ${days} days`)
+    const later = isSolved(p) ? h('p', { class: 'detail' }, 'Solved. It won’t come back.') : h('p', { class: 'detail with-icon' }, icon('calendar'), 'Back tomorrow')
     const row = (mark: Node, headline: string, detail: Node | string) => [
       mark,
       h('div', { class: 'result' }, h('p', { class: 'headline' }, headline), typeof detail === 'string' ? h('p', { class: 'detail' }, detail) : detail),
