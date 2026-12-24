@@ -43,7 +43,11 @@ export function progressScreen(): HTMLElement {
     const recent = recentGames(games, all)
     const importLink = h('a', { class: 'button', href: '#import' }, ...label('import', all.length ? 'Add more games' : 'Import games'))
     if (!all.length) {
-      content.replaceChildren(h('p', { class: 'lead' }, 'No blunders yet'), importLink)
+      content.replaceChildren(
+        h('section', { class: 'card solved-card' },
+          h('p', { class: 'headline' }, 'Each blunder you fix fills a square'),
+          h('div', { class: 'squares', 'aria-hidden': 'true', style: '--across: 10' }, ...Array.from({ length: 30 }, () => h('span', { class: 'square' })))),
+        importLink)
       return
     }
     content.replaceChildren(

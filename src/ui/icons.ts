@@ -14,7 +14,6 @@ import mSkip from '@material-symbols/svg-400/rounded/skip_next.svg?raw'
 import mGames from '@material-symbols/svg-400/rounded/filter_list.svg?raw'
 import mKeyboard from '@material-symbols/svg-400/rounded/keyboard.svg?raw'
 import mTrash from '@material-symbols/svg-400/rounded/delete.svg?raw'
-import mCode from '@material-symbols/svg-400/rounded/code.svg?raw'
 import mEngine from '@material-symbols/svg-400/rounded/memory.svg?raw'
 import mInfo from '@material-symbols/svg-400/rounded/info.svg?raw'
 import mDocument from '@material-symbols/svg-400/rounded/description.svg?raw'
@@ -44,7 +43,6 @@ import {
   calendar,
   chevronForwardOutline,
   closeOutline,
-  codeSlashOutline,
   documentTextOutline,
   download,
   downloadOutline,
@@ -91,7 +89,6 @@ const SETS = {
   games: [mGames, filterOutline],
   keyboard: [mKeyboard, textOutline],
   trash: [mTrash, trashOutline],
-  code: [mCode, codeSlashOutline],
   engine: [mEngine, hardwareChipOutline],
   info: [mInfo, informationCircleOutline],
   document: [mDocument, documentTextOutline],

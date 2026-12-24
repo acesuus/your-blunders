@@ -97,9 +97,7 @@ summary .chevron { transform: rotate(90deg); transition: transform 0.2s; }
 .notice.done .notice-text .icon { color: var(--tint-text); }
 .button { gap: 8px; }
 .button .icon { width: 20px; height: 20px; }
-.button .icon, .button span:not(.sr-only) { position: relative; }
-.hero-icon { display: grid; place-items: center; width: 72px; height: 72px; margin: 24px 0 20px; border-radius: 24px; background: var(--tonal); color: var(--on-tonal); }
-.hero-icon .icon { width: 36px; height: 36px; }
+.button .icon, .button span:not(.sr-only, .ripple) { position: relative; }
 
 /* A number that is the point of the screen */
 .big { font-size: 4.25rem; line-height: 1; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
@@ -123,8 +121,8 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .import .card .detail { margin-top: 3px; font-size: 0.875rem; line-height: 1.35; text-wrap: pretty; }
 .import .detail strong { color: var(--text); font-weight: 600; }
 .import .large-title { text-wrap: balance; }
-/* Fixed columns, so ratings line up from card to card. Five fit on most phones, and larger text or a narrow screen wraps them. */
-.ratings { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.4rem, 1fr)); gap: 10px 0; margin: 4px 0; }
+/* Spread from edge to edge. Larger text or a narrow screen wraps them. */
+.ratings { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 8px; margin: 4px 0; }
 /* How the account is doing here, in the big numbers of the game cards. */
 .counts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 20px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--text-2); font-size: var(--detail); }
 .counts .ended { font-size: 0.8125rem; }
@@ -160,7 +158,7 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .pick:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 .pick:has(:disabled) { cursor: default; }
 /* Centred on the corner of the king's square, but never cut off by the board's edge. The board is the same in light and dark, so these are too. */
-.mini-board > .end-badge { z-index: 3; left: clamp(11px, calc(var(--x) + 12.5% + 3px), 100% - 11px); top: clamp(11px, calc(var(--y) - 3px), 100% - 11px); display: grid; place-items: center; width: 19px; height: 19px; margin: -9.5px; border-radius: 50%; background: #59615b; color: #fff; box-shadow: 0 0 0 1.5px #fff, 0 1px 4px 1px rgba(0, 0, 0, 0.4); font: 700 12px/1 system-ui, sans-serif; }
+.mini-board > .end-badge { z-index: 3; left: clamp(var(--edge, 11px), calc(var(--x) + 12.5% + 3px), 100% - var(--edge, 11px)); top: clamp(var(--edge, 11px), calc(var(--y) - 3px), 100% - var(--edge, 11px)); display: grid; place-items: center; width: 19px; height: 19px; margin: -9.5px; border-radius: 50%; background: #59615b; color: #fff; box-shadow: 0 0 0 1.5px #fff, 0 1px 4px 1px rgba(0, 0, 0, 0.4); font: 700 12px/1 system-ui, sans-serif; }
 .mini-board > .end-badge.win { background: #1f6f4a; }
 .mini-board > .end-badge.loss { background: #c0271d; }
 .mini-board > .end-badge.draw { background: #f0c030; color: #1c1f1d; }
@@ -229,7 +227,10 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .square { aspect-ratio: 1; border: 1.5px solid var(--box); border-radius: 3px; }
 .square.filled { border-color: var(--tint); background: var(--tint); }
 
-.empty > .card { margin-bottom: 16px; }
+/* Nothing to fix: a position fills the space, with room left for the title and the buttons. */
+.empty > .mini-board { --edge: 17px; width: min(100%, max(160px, calc(100svh - var(--nav-space) - var(--safe-top) - var(--safe-bottom) - 260px))); margin: 0 auto 24px; border-radius: 16px; }
+.empty > .mini-board > .end-badge { transform: scale(1.5); }
+.empty > .large-title { text-align: center; text-wrap: balance; }
 
 /* Puzzle: the task in the header, the board, whose turn it is or what happened, and the next step. */
 .bar.inline { min-height: calc(var(--puzzle-bar) + var(--safe-top)); }
@@ -243,9 +244,11 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .played strong { font-weight: 700; color: var(--blunder); white-space: nowrap; }
 .task { font-size: var(--task); line-height: 1.2; font-weight: var(--strong); }
 /* Edge to edge, but shrinks on short screens so the main button is never behind the tab bar. */
-.board { --size: min(var(--board-max, 100vw), 480px, max(var(--board-min, 248px), calc(100svh - var(--puzzle-chrome) - var(--why, 0px) - var(--panel, 0px) - var(--safe-top) - var(--safe-bottom)))); position: relative; width: var(--size); height: var(--size); margin-inline: calc(50% - var(--size) / 2); }
-/* A panel in the style of the game cards. The verdict and the moves use the same one, so nothing jumps. */
-.feedback { display: flex; align-items: center; gap: 10px; min-height: 62px; margin: 8px 0; padding: 6px 4px 6px 10px; border-radius: 16px; background: var(--card); }
+.board { --size: min(var(--board-max, 100vw), 480px, max(var(--board-min, 248px), calc(100svh - var(--puzzle-chrome) - var(--why, 0px) - var(--safe-top) - var(--safe-bottom)))); position: relative; width: var(--size); height: var(--size); margin-inline: calc(50% - var(--size) / 2); }
+.feedback { display: flex; align-items: center; gap: 10px; min-height: 70px; padding: 8px 0; }
+/* The icons have space around them. This lines up what you see with the buttons below. */
+.feedback > :first-child { margin-left: -4px; }
+.feedback > .icon-button { margin-right: -12px; }
 .result { flex: 1; min-width: 0; }
 .turn, .mark { flex: none; display: grid; place-items: center; width: 44px; height: 44px; }
 .turn piece { position: static; display: block; width: 44px; height: 44px; }
@@ -256,7 +259,7 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .solved .mark, .revealed .mark { color: var(--tint-text); }
 .feedback.solved .headline { color: var(--tint-text); }
 .feedback.wrong .headline, .feedback.error .headline { color: var(--danger); }
-.play { --board-min: 200px; --panel: 16px; }
+.play { --board-min: 200px; }
 .why { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; font-size: var(--detail); line-height: 1.4; }
 .why:not(:empty) { padding: 0 0 12px; }
 .reason { display: flex; align-items: center; gap: 12px; }
@@ -265,7 +268,7 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .player { display: flex; align-items: center; margin: 0 -16px; background: var(--card); }
 .player:empty { display: none; }
 /* The moves take the place of the verdict, so the board keeps its size and the buttons stay put. */
-.play .player:not(:empty) { min-height: 62px; margin: 8px 0; border-radius: 16px; }
+.play .player:not(:empty) { min-height: 70px; margin: 0 -12px; background: none; }
 .play .player:not(:empty) + .feedback { display: none; }
 .play .player .icon-button { width: 44px; height: 44px; margin: 0; }
 .player .back .icon { transform: rotate(180deg); }
@@ -310,6 +313,12 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
   .puzzle .board { --size: max(160px, calc(100svh - var(--nav-space) - var(--safe-top) - var(--safe-bottom) - 8px)); }
   .puzzle .bar { padding-inline: 0; }
   .puzzle .actions { padding-inline: 0; }
+  main:has(.puzzle:not([hidden]) > .empty:not([hidden])) { max-width: 760px; }
+  .empty:not([hidden]) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; column-gap: 24px; }
+  .empty > .bar { display: none; }
+  .empty > .mini-board { grid-row: 1 / -1; width: calc(100svh - var(--nav-space) - var(--safe-top) - var(--safe-bottom) - 24px); margin: calc(var(--safe-top) + 12px) 0 0; }
+  .empty > .large-title { grid-area: 2 / 2; }
+  .empty > :last-child { grid-area: 3 / 2; }
 }
 
 cg-board { background: repeating-conic-gradient(var(--square-dark) 0 25%, var(--square-light) 0 50%) 0 0 / 25% 25% round; }

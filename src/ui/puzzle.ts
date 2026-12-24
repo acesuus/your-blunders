@@ -4,6 +4,7 @@ import type { Key } from '@lichess-org/chessground/types'
 import { Chess, type Move } from 'chess.js'
 import { accountsIn, loadChecked } from '../accounts'
 import { judge } from '../analysis'
+import { positionAfter } from '../chess'
 import { allGames, allPuzzles, savePuzzle, getGame } from '../db'
 import { emit, on } from '../events'
 import { Explainer, type Reason } from '../explain'
@@ -18,10 +19,15 @@ import { dayOf, speedTag } from './picker'
 import { h, label, topBar } from './dom'
 import { explorer } from './explore'
 import { icon, type IconName } from './icons'
+import { miniBoard } from './miniboard'
 import { boardMove, destsOf, positionText, sideName, stepper, typedMove } from './moves'
 
 /** Time to take in each move when a line is played out. */
 const STEP_MS = 900
+
+/** Scholar's mate, a blunder most players have made. It stands in until there are some of their own. */
+const FAMOUS = new Chess('r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4')
+const crown = () => h('span', { class: 'end-badge win' }, icon('crown'))
 
 type Phase = 'ask' | 'checking' | 'wrong' | 'solved' | 'revealed' | 'error'
 
@@ -99,7 +105,7 @@ export function puzzleScreen(): HTMLElement {
     if (session.current) {
       empty.replaceChildren(
         topBar('Blunders'),
-        h('span', { class: 'hero-icon' }, icon('analyze')),
+        miniBoard(positionAfter(session.current.moves), session.current.moves.at(-1), session.current.color),
         h('h1', { class: 'large-title' }, 'Finding your blunders'),
         h('a', { class: 'button', href: '#import' }, 'See progress'),
       )
@@ -111,19 +117,21 @@ export function puzzleScreen(): HTMLElement {
       ? h('a', { class: 'button', href: '#import', onclick: () => session.list || startImport(account.site, account.username) }, ...label('import', 'Check for new games'))
       : h('a', { class: 'button', href: '#import' }, ...label('import', text))
     if (!all.length) {
-      const analyzed = games.some((g) => g.status === 'done')
+      const clean = games.filter((g) => g.status === 'done').sort((a, b) => b.playedAt - a.playedAt)[0]
       empty.replaceChildren(
         topBar('Blunders'),
-        h('span', { class: 'hero-icon' }, icon('puzzle')),
-        h('h1', { class: 'large-title' }, analyzed ? 'No blunders to fix' : 'No blunders yet'),
+        clean ? miniBoard(positionAfter(clean.moves), clean.moves.at(-1), clean.color, crown()) : miniBoard(FAMOUS, 'h5f7', 'b', h('span', { class: 'end-badge loss' }, '#'), 'b'),
+        h('h1', { class: 'large-title' }, clean ? 'No blunders found' : 'Find the move you missed'),
         more('Import games'),
       )
       return
     }
+    const last = all.at(-1)!
+    const fixed = miniBoard(new Chess(last.fen), last.history.at(-1), last.color, crown())
     if (queue(all).length) {
       empty.replaceChildren(
         topBar('Blunders'),
-        h('span', { class: 'hero-icon' }, icon('crown')),
+        fixed,
         h('h1', { class: 'large-title' }, 'These games are fixed'),
         h('div', { class: 'stack' },
           h('button', { type: 'button', class: 'button', onclick: () => practice(null) }, 'Fix all games'),
@@ -133,7 +141,7 @@ export function puzzleScreen(): HTMLElement {
     }
     empty.replaceChildren(
       topBar('Blunders'),
-      h('span', { class: 'hero-icon' }, icon('crown')),
+      fixed,
       h('h1', { class: 'large-title' }, 'All fixed'),
       more('Add more games'),
     )

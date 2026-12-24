@@ -8,8 +8,6 @@ import { stop } from '../session'
 import { confirmDanger, group, h, plural, screen, toast } from './dom'
 import { icon, type IconName } from './icons'
 
-const SOURCE_URL: string | undefined = import.meta.env.VITE_SOURCE_URL
-
 export function settingsScreen(): HTMLElement {
   async function guarded(task: () => Promise<void>) {
     try {
@@ -70,7 +68,6 @@ export function settingsScreen(): HTMLElement {
     data,
     install,
     group('About', 'Free software under the GNU GPL, version 3 or later. No warranty.',
-      SOURCE_URL && link('code', SOURCE_URL, 'Source code'),
       h('details', {},
         h('summary', { class: 'row' }, glyph('document'), text('Licenses'), h('span', { class: 'chevron' }, icon('chevron'))),
         link('engine', 'https://github.com/nmrugg/stockfish.js/tree/v19.0.2', 'Stockfish.js source code'),

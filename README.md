@@ -40,7 +40,7 @@ Offline support works only in the production build, over `https://` or on `local
 
 The app appears at `https://<user>.github.io/<repository>/`. Asset URLs are relative, so any subpath works without configuration. Any other static host works too: upload `dist/`. No special headers are needed.
 
-If you deploy without the workflow, set `VITE_SOURCE_URL` to your public repository when you build, so Settings links to the source code as the GPL requires.
+If you deploy without the workflow, set `VITE_SOURCE_URL` to your public repository when you build, so the license file (**Settings → Licenses → Other licenses**) says where the source code is, as the GPL requires.
 
 ## How it works
 
