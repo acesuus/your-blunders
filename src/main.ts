@@ -78,7 +78,7 @@ async function start() {
       if (t === next) links[t].setAttribute('aria-current', 'page')
       else links[t].removeAttribute('aria-current')
     }
-    document.title = `${LABELS[next]} · Your Blunders`
+    document.title = next === START ? 'Your Blunders' : `${LABELS[next]} · Your Blunders`
     screens[next].dispatchEvent(new Event('shown'))
     scrollTo(0, 0)
   }

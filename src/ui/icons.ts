@@ -66,14 +66,15 @@ import {
 } from 'ionicons/icons'
 import { platform } from '../platform'
 
-/** The ?? from the app icon, thin for a tab at rest and bold for the open one. */
-const blunder = (width: number, dot: number) => `<svg viewBox="76 77 360 360"><g fill="none" stroke="currentColor" stroke-width="${width}">${[0, 160].map((x) => `<path d="M${120 + x} 206a56 56 0 1 1 84 48c-20 12-28 26-28 54"/><path d="M${176 + x} ${360 - dot / 2}v${dot}" stroke-width="${dot}"/>`).join('')}</g></svg>`
-const thin = blunder(32, 38)
-const bold = blunder(50, 54)
+/** The wrong square from the app icon: an outline for a tab at rest, filled for the open one. */
+const wrongSquare = (shape: string) => `<svg viewBox="16 16 224 224"><g transform="rotate(12 128 128)">${shape}</g></svg>`
+const mark = 'M90.2 102.8A37.8 37.8 0 1 1 147.1 135.2C140.9 138.9 140.6 139.5 140.6 148.7H115.4C115.4 132.8 122.3 120.7 134.1 113.6A12.6 12.6 0 1 0 115.4 102.8zM115.4 162.2h25.2v25.2h-25.2z'
+const outline = wrongSquare(`<rect x="46" y="46" width="164" height="164" rx="12" fill="none" stroke="currentColor" stroke-width="19"/><path transform="translate(128 128) scale(.84) translate(-128 -128)" d="${mark}"/>`)
+const filled = wrongSquare(`<path fill-rule="evenodd" d="M48 36h160a12 12 0 0 1 12 12v160a12 12 0 0 1-12 12H48a12 12 0 0 1-12-12V48a12 12 0 0 1 12-12z${mark}"/>`)
 
 const SETS = {
-  puzzle: [thin, thin],
-  puzzleOn: [bold, bold],
+  puzzle: [outline, outline],
+  puzzleOn: [filled, filled],
   import: [mImport, downloadOutline],
   importOn: [mImportOn, download],
   progress: [mProgress, barChartOutline],
