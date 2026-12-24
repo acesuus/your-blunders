@@ -85,3 +85,33 @@ it('opens the saved list before asking for new games, keeps it offline, and forg
   await deleteAccount('lichess', 'THIBAULT')
   expect(await loadList('lichess', 'thibault')).toBeUndefined()
 })
+
+it('loads everything, keeps what it has when stopped, and goes on from there', async () => {
+  const base = JSON.parse(readFileSync('tests/fixtures/lichess-games.ndjson', 'utf8').split('\n')[0]!)
+  const { closeList, loadOlder, session, startImport, stop } = await import('../src/session')
+  const { loadList } = await import('../src/lists')
+  const { deleteAccount } = await import('../src/db')
+  await deleteAccount('lichess', 'thibault')
+  const total = 180
+  vi.stubGlobal('fetch', async (input: string) => {
+    const newest = Math.min(total, Number(new URL(input).searchParams.get('until') ?? total))
+    return new Response(Array.from({ length: Math.min(50, newest) }, (_, i) => JSON.stringify({ ...base, id: `g${newest - i}`, createdAt: newest - i })).join('\n'))
+  })
+  const settled = (games: number) => vi.waitFor(() => expect([session.phase, session.list?.games.length]).toEqual(['idle', games]), 8000)
+  startImport('lichess', 'thibault')
+  await settled(50)
+  loadOlder(() => false, Infinity)
+  await vi.waitFor(() => expect(session.list!.games).toHaveLength(100), 8000)
+  await stop()
+  await settled(100)
+  expect(await loadList('lichess', 'thibault')).toMatchObject({ games: { length: 100 }, more: true })
+  await closeList()
+
+  startImport('lichess', 'thibault')
+  await vi.waitFor(() => expect(session.list?.checking).toBe(false), 8000)
+  loadOlder(() => false, Infinity)
+  await settled(total)
+  expect(session.list!.more).toBe(false)
+  expect(new Set(session.list!.games.map((g) => g.id)).size).toBe(total)
+  expect(await loadList('lichess', 'thibault')).toMatchObject({ games: { length: total }, more: false })
+}, 30_000)

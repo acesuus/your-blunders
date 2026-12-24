@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { pgnToUci } from '../src/chess'
@@ -31,6 +32,18 @@ describe('PGN parsing', () => {
   it('reads castling, en passant, promotion, comments and variations', () => {
     const pgn = '[Event "x"]\n[Result "*"]\n\n1. e4 {[%clk 0:01:00]} Nf6 2. e5 (2. Nc3 e5) 2... d5 3. exd6 e6 4. dxc7 Bd6 5. Nf3 O-O 6. cxb8=N *'
     expect(pgnToUci(pgn)).toEqual(['e2e4', 'g8f6', 'e4e5', 'd7d5', 'e5d6', 'e7e6', 'd6c7', 'f8d6', 'g1f3', 'e8g8', 'c7b8n'])
+  })
+  it('gives the same moves as the public history of chess.js', () => {
+    const pgns: string[] = [...month.games.flatMap((g: { rules: string; pgn: string }) => (g.rules === 'chess' ? [g.pgn] : [])), ...lichess.trim().split('\n').map((line) => JSON.parse(line).pgn as string)]
+    const compared = pgns.filter((pgn) => {
+      const moves = pgn && pgnToUci(pgn)
+      if (!moves) return false
+      const chess = new Chess()
+      chess.loadPgn(pgn)
+      expect(moves).toEqual(chess.history({ verbose: true }).map((m) => m.lan))
+      return true
+    })
+    expect(compared.length).toBeGreaterThan(10)
   })
   it('rejects variants and custom start positions', () => {
     expect(pgnToUci('[Variant "Atomic"]\n\n1. e4 *')).toBeNull()

@@ -1,6 +1,9 @@
 import { Chess, DEFAULT_POSITION, type Move } from 'chess.js'
 import type { Site } from './types'
 
+/** chess.js counts squares from a8, with 16 to a row. */
+const squareName = (n: number) => 'abcdefgh'[n & 15]! + (8 - (n >> 4))
+
 /** Reads a PGN's main line as UCI moves. Returns null when it is not a standard-start game. */
 export function pgnToUci(pgn: string): string[] | null {
   const chess = new Chess()
@@ -8,7 +11,9 @@ export function pgnToUci(pgn: string): string[] | null {
   const headers = chess.getHeaders()
   if (headers.Variant && headers.Variant !== 'Standard') return null
   if (headers.FEN && headers.FEN !== DEFAULT_POSITION) return null
-  return chess.history({ verbose: true }).map((m) => m.lan)
+  // Straight from its private record. The public history() also describes the position around every move, which triples the time for thousands of games.
+  const played = chess['_history'] as { move: { from: number; to: number; promotion?: string } }[]
+  return played.map(({ move }) => squareName(move.from) + squareName(move.to) + (move.promotion ?? ''))
 }
 
 /** Plays a UCI move. Returns null if it is illegal. */

@@ -69,6 +69,9 @@ export function gameSource(site: Site, rawName: string, { before = null, known =
     async next(options = {}) {
       while (!ended && !joined && ready.length < PAGE) {
         const games = await step(options)
+        // Reading games takes a while on a phone. This lets it answer taps in between.
+        await wait(0)
+        options.signal?.throwIfAborted()
         if (!games) ended = true
         else for (const g of games) if (!seen.has(g.id)) ready.push((seen.add(g.id), g))
       }
@@ -282,7 +285,7 @@ function chessComPages(name: string, before: number | null, isKnown: (id: string
       queue = games.filter((g) => before === null || g.end_time * 1000 < before).sort((a, b) => b.end_time - a.end_time)
       months.pop()
     }
-    return takeChessComGames(queue, name, PAGE, isKnown)
+    return takeChessComGames(queue, name, 10, isKnown)
   }
 }
 

@@ -4,7 +4,7 @@ import { between, isFiltered, lastDays, matcher, openingStats, speedOf, SPEEDS, 
 import { SITE_NAME } from '../importer'
 import { outcome } from '../outcome'
 import { dayKey, daysUntil } from '../schedule'
-import { analyzeChosen, closeList, loadOlder, session } from '../session'
+import { analyzeChosen, closeList, loadOlder, session, stop } from '../session'
 import type { GameRecord } from '../types'
 import { chooseLine, type NamedLine } from './bymoves'
 import { h, openDialog, plural } from './dom'
@@ -91,8 +91,10 @@ export function gamePicker() {
   let limit = SHOWN
   let opened = false
   let growing = false
-  /** New dates may need games that aren't here yet. */
-  let datesAsked = false
+  /** Waiting to start: going back as far as the chosen dates, or to the very first game. */
+  let asked: 'dates' | 'all' | null = null
+  /** What is loading now, or loaded last, was asked for up here. */
+  let fromTop = false
   const tiles = new Map<string, { li: HTMLElement; box: HTMLInputElement | null }>()
 
   const search = h('input', { type: 'search', placeholder: 'Opponent or opening', 'aria-label': 'Search games', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search', oninput: () => setFilter({ text: search.value }) })
@@ -118,6 +120,9 @@ export function gamePicker() {
   const filters = h('div', { class: 'filters' }, h('label', { class: 'search' }, icon('search'), search), speeds, h('div', { class: 'sheet-filters' }, opening.root, line.root, dates.root))
 
   const checking = h('div', { class: 'checking', role: 'status' })
+  const amount = h('span', { class: 'detail' })
+  const all = h('button', { type: 'button', class: 'text-button', onclick: onAll })
+  const amountRow = h('div', { class: 'between amount' }, amount, all)
   const heroHeading = h('h2', { class: 'headline' })
   const hero = h('div', { class: 'last-game' })
   const heroButton = h('button', { type: 'button', class: 'button', onclick: onHero })
@@ -135,7 +140,7 @@ export function gamePicker() {
   const actions = h('div', { class: 'picker-actions' }, analyze)
   /** Sits in the top bar, so it stays in reach however far the list is scrolled. */
   const cancel = h('button', { type: 'button', class: 'text-button bar-action', onclick: () => void closeList() })
-  const root = h('div', { class: 'picker' }, filters, checking, topProblem, newest, h('div', { class: 'between' }, heading, toggle), full, rows, problem, more, end, actions)
+  const root = h('div', { class: 'picker' }, filters, amountRow, checking, topProblem, newest, h('div', { class: 'between' }, heading, toggle), full, rows, problem, more, end, actions)
 
   const games = () => session.list?.games ?? []
   const drawn = () => found.slice(0, limit)
@@ -162,19 +167,29 @@ export function gamePicker() {
   async function onDates() {
     const dates = await chooseDates(filter.dates)
     if (!dates) return
-    datesAsked = true
+    asked = 'dates'
     setFilter({ dates })
-    fetchForDates()
+    fetchAsked()
   }
 
   const oldest = () => games().at(-1)?.playedAt ?? 0
   /** Everything from the chosen dates is here, so older games can't match. */
   const covered = () => filter.dates !== null && filter.dates.from !== null && oldest() < filter.dates.from
 
-  /** Goes back as far as the chosen dates, however many games that takes. Clearing them ends it. */
-  function fetchForDates() {
-    if (!datesAsked || session.phase !== 'idle') return
-    datesAsked = false
+  function onAll() {
+    if (session.phase !== 'idle' && !session.list?.checking) return void stop()
+    asked = asked === 'all' ? null : 'all'
+    fetchAsked()
+    drawMore()
+  }
+
+  /** Goes back to the first game, or as far as the chosen dates, however many games that takes. Clearing the dates ends it. */
+  function fetchAsked() {
+    if (!asked || session.phase !== 'idle') return
+    const everything = asked === 'all'
+    asked = null
+    fromTop = true
+    if (everything) return loadOlder(() => false, Infinity)
     const goal = filter.dates && (filter.dates.from ?? filter.dates.to)
     if (!goal || oldest() < goal || !session.list?.more) return
     const { dates } = filter
@@ -203,6 +218,7 @@ export function gamePicker() {
       draw(before)
     } else if (session.phase === 'idle') {
       growing = true
+      fromTop = false
       limit += STEP
       const matches = matcher(filter)
       loadOlder((older) => older.some(matches))
@@ -277,7 +293,9 @@ export function gamePicker() {
 
     // The same cards go back in, so a focused one needs its focus again.
     const focused = document.activeElement as HTMLElement | null
-    rows.replaceChildren(...drawn().map(tile))
+    const cards = drawn().map(tile)
+    // Left alone when nothing changed, or a tap at that moment would be lost.
+    if (cards.length !== rows.childElementCount || cards.some((card, i) => card !== rows.children[i])) rows.replaceChildren(...cards)
     if (focused && focused !== document.activeElement && rows.contains(focused)) focused.focus({ preventScroll: true })
 
     heading.parentElement!.hidden = !filtered && !found.length
@@ -319,12 +337,19 @@ export function gamePicker() {
     const list = session.list
     const hidden = found.length > limit
     const loading = session.phase !== 'idle' && !list?.checking
-    const seeking = (loading || datesAsked) && filter.dates !== null
+    const seeking = (loading || asked === 'dates') && filter.dates !== null
     heading.textContent = !isFiltered(filter) ? (first ? 'Other games' : 'All analyzed')
       : found.length ? plural(found.length, 'game')
       : seeking ? 'Looking…'
       : covered() || !list?.more ? 'No games match' : `None in your last ${plural(games().length, 'game')}`
     more.textContent = loading ? 'Loading…' : hidden ? 'Show more' : isFiltered(filter) ? 'Search older games' : 'Load older games'
+    const count = games().length
+    const plenty = `${count.toLocaleString()} ${count === 1 ? 'game' : 'games'}`
+    const active = loading || asked === 'all'
+    amountRow.hidden = !list?.more && !active
+    amount.textContent = active ? `${plenty}, back to ${dayOf(oldest())}` : `${plenty} loaded`
+    all.textContent = active ? 'Stop' : 'Load all'
+    all.setAttribute('aria-label', active ? 'Stop loading games' : 'Load all games')
     // Not "disabled", which would drop keyboard focus. A second tap while loading does nothing.
     more.setAttribute('aria-disabled', String(!hidden && session.phase !== 'idle'))
     const hadFocus = document.activeElement === more
@@ -352,7 +377,8 @@ export function gamePicker() {
       chosen = new Set()
       search.value = ''
       filter = { text: '', speeds: new Set(), opening: null, dates: null, line: null }
-      datesAsked = false
+      asked = null
+      fromTop = false
       limit = SHOWN
     }
     if (analyzed.size !== done.size) {
@@ -367,13 +393,13 @@ export function gamePicker() {
       draw(before)
     } else drawMore()
     if (session.phase === 'idle') growing = false
-    fetchForDates()
-    const busy = session.phase === 'fetching' && (list.checking || filter.dates !== null)
+    fetchAsked()
+    const busy = session.phase === 'fetching' && (list.checking || fromTop)
     if (checking.childElementCount !== (busy ? 2 : 0)) checking.replaceChildren(...(busy ? [h('span', { class: 'sr-only' }, 'Looking for games'), h('div', { class: 'progress waiting', 'aria-hidden': 'true' }, h('span'))] : []))
     const failed = session.phase === 'idle' && session.notice?.kind === 'error' ? session.notice.text : ''
     const card = () => h('div', { class: 'card notice error' }, h('div', { class: 'notice-text' }, icon('alert'), h('p', {}, failed)))
-    topProblem.replaceChildren(...(failed && list.checking ? [card()] : []))
-    problem.replaceChildren(...(failed && !list.checking ? [card()] : []))
+    topProblem.replaceChildren(...(failed && (list.checking || fromTop) ? [card()] : []))
+    problem.replaceChildren(...(failed && !list.checking && !fromTop ? [card()] : []))
   }
 
   return {

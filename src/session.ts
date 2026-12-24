@@ -44,7 +44,7 @@ function update(patch: Partial<SessionState>) {
   listener()
 }
 
-/** More new games than this start the saved list again, so opening it never means minutes of loading. */
+/** New games that are always worth fetching to keep the saved list. Beyond that, never more than the list itself holds. */
 const MAX_NEW = 200
 
 /** Shows the saved games at once and asks the site for newer ones. */
@@ -56,7 +56,7 @@ export function startImport(site: Site, username: string) {
     update({ phase: 'fetching', list: saved ? { ...saved, site, username, checking: true } : null, account: { site, username } })
     const from = gameSource(site, username, { known: new Set(saved?.games.map((g) => g.id)) })
     const games = await from.next({ signal })
-    while (saved && !from.exhausted && games.length < MAX_NEW) games.push(...(await from.next({ signal })))
+    while (saved && !from.exhausted && games.length < Math.max(MAX_NEW, saved.games.length)) games.push(...(await from.next({ signal })))
     const joined = saved && from.joined && from.exhausted
     if (joined) games.push(...saved.games)
     // A long game can be among the new ones although it began before some of the saved ones.
@@ -71,6 +71,8 @@ export function startImport(site: Site, username: string) {
 
 /** Requests for older games one tap can make while nothing matches the search. */
 const MAX_PAGES = 4
+/** Saving writes the whole list, so a long load doesn't do it for every page. */
+const PAGES_PER_SAVE = 10
 
 /** Adds older games until `enough` says these are what the user is looking for. */
 export function loadOlder(enough: (older: GameRecord[]) => boolean, pages = MAX_PAGES) {
@@ -80,14 +82,23 @@ export function loadOlder(enough: (older: GameRecord[]) => boolean, pages = MAX_
     update({ phase: 'fetching', list: { ...list, checking: false } })
     const { site, username } = list
     const from = (source ??= gameSource(site, username, { before: list.games.at(-1)?.playedAt }))
-    let { games } = list
-    for (let page = 0; page < pages; page++) {
-      const older = await from.next({ signal })
-      games = [...games, ...older]
-      const now = { games, more: !from.exhausted }
-      await saveList(site, username, now)
-      update({ list: { ...now, site, username, checking: false } })
-      if (from.exhausted || enough(older)) break
+    let now: SavedList = list
+    let saved = now
+    const save = () => (saved === now ? undefined : saveList(site, username, (saved = now)))
+    // A whole history takes minutes, and a locked phone stops the page.
+    const release = pages > MAX_PAGES ? keepScreenOn() : () => {}
+    try {
+      for (let page = 1; page <= pages; page++) {
+        const older = await from.next({ signal })
+        now = { games: [...now.games, ...older], more: !from.exhausted }
+        if (page % PAGES_PER_SAVE === 0) await save()
+        update({ list: { ...now, site, username, checking: false } })
+        if (from.exhausted || enough(older)) break
+      }
+    } finally {
+      release()
+      // Also after Stop or a lost connection, so the next time goes on from here.
+      await save()
     }
   })
 }
