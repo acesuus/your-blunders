@@ -9,7 +9,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       manifest: {
-        name: 'Your Blunders',
+        name: 'Blunders',
         short_name: 'Blunders',
         description: 'Go back to your own chess blunders and find better moves.',
         lang: 'en',

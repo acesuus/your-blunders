@@ -1,4 +1,4 @@
-# Your Blunders
+# Blunders
 
 A phone-first chess app that takes you back to your own blunders to find better moves. Enter a Lichess or Chess.com username and choose which games to check. Stockfish analyzes them on your device, and every blunder comes back as "You played X here. Find a better move." Fix one on the first try and it is done. Miss it and it goes to the back of the line.
 

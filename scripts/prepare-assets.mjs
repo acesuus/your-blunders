@@ -33,5 +33,5 @@ const text = shipped.map(([name, file, source]) => {
   return `${name} ${pkg.version}\nLicence: ${pkg.license}\nSource: ${source}\n\n${body}\n`
 })
 // The GPL requires telling users where this app's own source is.
-if (process.env.VITE_SOURCE_URL) text.unshift(`Your Blunders\nLicence: GPL-3.0-or-later\nSource: ${process.env.VITE_SOURCE_URL}\n`)
+if (process.env.VITE_SOURCE_URL) text.unshift(`Blunders\nLicence: GPL-3.0-or-later\nSource: ${process.env.VITE_SOURCE_URL}\n`)
 writeFileSync(join(root, 'public/licenses/THIRD-PARTY.txt'), text.join(`\n${'='.repeat(72)}\n\n`))

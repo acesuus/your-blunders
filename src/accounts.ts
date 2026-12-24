@@ -13,6 +13,7 @@ export interface Account {
 }
 
 type Checked = Record<string, number>
+// Storage still has the app's first name. Changing it would lose everyone's saved data.
 const CHECKED = 'your-blunders:checked'
 const LAST_USER = 'your-blunders:last-user'
 const PROFILES = 'your-blunders:profiles'
