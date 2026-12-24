@@ -10,6 +10,7 @@ import mCross from '@material-symbols/svg-400/rounded/close.svg?raw'
 import mHint from '@material-symbols/svg-400/rounded/lightbulb-fill.svg?raw'
 import mRetry from '@material-symbols/svg-400/rounded/replay.svg?raw'
 import mNext from '@material-symbols/svg-400/rounded/arrow_forward.svg?raw'
+import mSkip from '@material-symbols/svg-400/rounded/skip_next.svg?raw'
 import mGames from '@material-symbols/svg-400/rounded/filter_list.svg?raw'
 import mKeyboard from '@material-symbols/svg-400/rounded/keyboard.svg?raw'
 import mTrash from '@material-symbols/svg-400/rounded/delete.svg?raw'
@@ -23,7 +24,6 @@ import mStop from '@material-symbols/svg-400/rounded/stop.svg?raw'
 import mAlert from '@material-symbols/svg-400/rounded/error-fill.svg?raw'
 import mChevron from '@material-symbols/svg-400/rounded/chevron_right.svg?raw'
 import crown from '@material-symbols/svg-400/rounded/crown-fill.svg?raw'
-import pawn from '@material-symbols/svg-400/rounded/chess_pawn-fill.svg?raw'
 import mAnalyze from '@material-symbols/svg-400/rounded/query_stats.svg?raw'
 import mFlag from '@material-symbols/svg-400/rounded/flag-fill.svg?raw'
 import mClock from '@material-symbols/svg-400/rounded/schedule-fill.svg?raw'
@@ -56,6 +56,7 @@ import {
   informationCircleOutline,
   textOutline,
   openOutline,
+  playSkipForwardOutline,
   rocket,
   searchOutline,
   settings,
@@ -86,6 +87,7 @@ const SETS = {
   hint: [mHint, bulb],
   retry: [mRetry, arrowUndoOutline],
   next: [mNext, arrowForwardOutline],
+  skip: [mSkip, playSkipForwardOutline],
   games: [mGames, filterOutline],
   keyboard: [mKeyboard, textOutline],
   trash: [mTrash, trashOutline],
@@ -100,7 +102,6 @@ const SETS = {
   chevron: [mChevron, chevronForwardOutline],
   analyze: [mAnalyze, analyticsOutline],
   crown: [crown, crown],
-  pawn: [pawn, pawn],
   flag: [mFlag, flag],
   clock: [mClock, time],
   bullet: [mBullet, rocket],

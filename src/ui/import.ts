@@ -100,8 +100,7 @@ export function importScreen(): HTMLElement {
   }
 
   function accountCard(a: Account, main: boolean) {
-    const checked = a.checkedAt === null ? '' : `, checked ${ago(a.checkedAt)}`
-    const puzzles = !a.puzzles ? '' : a.unsolved ? `${plural(a.unsolved, 'blunder')} to fix` : 'All blunders fixed'
+    const count = (n: number, words: string) => h('span', { class: 'ended' }, h('strong', {}, String(n)), ' ', h('span', {}, words))
     const profile = loadProfiles()[keyOf(a.site, a.username)]
     const avatar = h('span', { class: 'avatar', 'aria-hidden': 'true' }, a.username[0]!.toUpperCase())
     // The letter stays when the picture can't load, for example offline.
@@ -115,9 +114,12 @@ export function importScreen(): HTMLElement {
     return h('section', { class: 'card' },
       h('div', { class: 'account' },
         avatar,
-        h('div', {}, h('h2', { class: 'headline' }, profile?.title && h('span', { class: 'player-title' }, `${profile.title} `), a.username), h('p', { class: 'detail' }, `${SITE_NAME[a.site]}${checked}`), h('p', { class: 'detail' }, puzzles && h('strong', {}, puzzles), puzzles && ', ', a.games ? plural(a.games, 'game') : 'No games analyzed yet')),
+        h('div', {}, h('h2', { class: 'headline' }, profile?.title && h('span', { class: 'player-title' }, `${profile.title} `), a.username), h('p', { class: 'game' }, h('span', { class: 'opponent' }, SITE_NAME[a.site]), a.checkedAt !== null && h('span', { class: 'checked' }, `Checked ${ago(a.checkedAt)}`))),
         h('button', { type: 'button', class: 'icon-button', 'aria-label': `Remove ${a.username} on ${SITE_NAME[a.site]}`, onclick: () => void remove(a) }, icon('trash'))),
       ratings.length > 0 && h('ul', { class: 'ratings', 'aria-label': 'Ratings' }, ...ratings),
+      h('p', { class: 'counts' }, ...(!a.games ? ['No games analyzed yet'] : [
+        a.unsolved > 0 ? count(a.unsolved, `${a.unsolved === 1 ? 'blunder' : 'blunders'} to fix`) : a.puzzles > 0 && h('span', { class: 'ended win' }, h('strong', {}, 'All fixed')),
+        count(a.games, a.games === 1 ? 'game' : 'games')])),
       h('button', { type: 'button', class: `button ${main ? '' : 'tonal'}`, onclick: () => startImport(a.site, a.username) },
         h('span', {}, 'Check for new games'), h('span', { class: 'sr-only' }, ` from ${a.username} on ${SITE_NAME[a.site]}`)))
   }

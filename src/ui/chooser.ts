@@ -2,7 +2,6 @@ import { Chess } from 'chess.js'
 import { queue } from '../schedule'
 import type { GameRecord, Puzzle } from '../types'
 import { h, openDialog, plural } from './dom'
-import { icon } from './icons'
 import { miniBoard } from './miniboard'
 import { dayOf, resultLine, speedTag } from './picker'
 
@@ -21,10 +20,11 @@ export async function chooseGames(games: GameRecord[], puzzles: Puzzle[], now: R
     // The puzzle's own position: replaying every game to its end takes seconds on a phone.
     return h('li', {}, h('label', { class: 'pick' },
       box, miniBoard(new Chess(p.fen), p.history.at(-1), p.color),
-      h('span', { class: 'about' }, h('span', { class: 'ended' }, h('strong', {}, String(own.length)), ' ', h('span', {}, own.length === 1 ? 'blunder' : 'blunders')), h('span', { class: 'tick', 'aria-hidden': 'true' }, icon('pawn'))),
-      h('span', { class: 'detail opponent' }, `vs ${p.opponent}`),
-      g?.result && h('span', { class: 'about small' }, resultLine(g)),
-      h('span', { class: 'about foot' }, g && speedTag(g), h('span', { class: 'date' }, dayOf(p.playedAt)))))
+      h('span', { class: 'about' },
+        h('span', { class: 'ended' }, h('strong', {}, String(own.length)), ' ', h('span', {}, own.length === 1 ? 'blunder' : 'blunders')),
+        h('span', { class: 'opponent' }, h('span', { class: 'sr-only' }, 'against '), p.opponent),
+        g?.result && h('span', { class: 'small' }, resultLine(g)),
+        h('span', { class: 'foot' }, g && speedTag(g), h('span', { class: 'date' }, dayOf(p.playedAt))))))
   }
 
   const toggle = h('button', { type: 'button', class: 'text-button', onclick: () => {
@@ -36,6 +36,7 @@ export async function chooseGames(games: GameRecord[], puzzles: Puzzle[], now: R
   const ticked = () => [...boxes].filter(([, box]) => box.checked).map(([id]) => id)
   function update() {
     const ids = ticked()
+    toggle.hidden = boxes.size < 2
     toggle.textContent = ids.length < boxes.size ? 'Select all' : 'Clear'
     go.disabled = !ids.length
     go.textContent = ids.length ? `Fix ${plural(ids.reduce((n, id) => n + groups.get(id)!.length, 0), 'blunder')}` : 'Choose a game'

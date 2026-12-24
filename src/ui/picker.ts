@@ -5,7 +5,7 @@ import { outcome } from '../outcome'
 import { dayKey, daysUntil } from '../schedule'
 import { analyzeChosen, closeList, loadOlder, session } from '../session'
 import type { GameRecord } from '../types'
-import { h, label, plural } from './dom'
+import { h, plural } from './dom'
 import { icon, type IconName } from './icons'
 import { miniBoard } from './miniboard'
 
@@ -97,9 +97,10 @@ export function gamePicker() {
     if (!isDone) boxes.set(g.id, box)
     return h('li', {}, h('label', { class: `pick ${isDone ? 'analyzed' : ''}` },
       box, finalBoard(g),
-      h('span', { class: 'about' }, resultLine(g), h('span', { class: 'tick', 'aria-hidden': 'true' }, icon('pawn'))),
-      h('span', { class: 'detail opponent' }, `vs ${g.opponent}`),
-      h('span', { class: 'about foot' }, speedTag(g), h('span', { class: 'date' }, isDone ? 'Analyzed' : dayOf(g.playedAt)))))
+      h('span', { class: 'about' },
+        resultLine(g),
+        h('span', { class: 'opponent' }, h('span', { class: 'sr-only' }, 'against '), g.opponent),
+        h('span', { class: 'foot' }, speedTag(g), h('span', { class: 'date' }, isDone ? 'Analyzed' : dayOf(g.playedAt))))))
   }
 
   function choose(next: Set<string>) {
@@ -116,7 +117,7 @@ export function gamePicker() {
     if (first) {
       const included = chosen.has(first.id)
       heroButton.classList.toggle('tonal', chosen.size > 0)
-      heroButton.replaceChildren(...(!chosen.size ? [h('span', {}, 'Analyze this game')] : included ? label('pawn', 'Included') : [h('span', {}, 'Include this game')]))
+      heroButton.replaceChildren(...(!chosen.size ? [h('span', {}, 'Analyze this game')] : [h('span', {}, included ? 'Included' : 'Include this game')]))
       if (chosen.size) heroButton.setAttribute('aria-pressed', String(included))
       else heroButton.removeAttribute('aria-pressed')
       heroButton.disabled = full && !included

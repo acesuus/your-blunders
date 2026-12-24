@@ -21,6 +21,7 @@ const db = () =>
   }))
 
 export const allGames = async () => (await db()).getAll('games')
+export const getGame = async (id: string) => (await db()).get('games', id)
 export const allPuzzles = async () => (await db()).getAll('puzzles')
 export const savePuzzle = async (p: Puzzle) => void (await (await db()).put('puzzles', p))
 

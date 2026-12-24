@@ -4,16 +4,17 @@ import type { Key } from '@lichess-org/chessground/types'
 import { Chess, type Move } from 'chess.js'
 import { accountsIn, loadChecked } from '../accounts'
 import { judge } from '../analysis'
-import { allGames, allPuzzles, savePuzzle } from '../db'
+import { allGames, allPuzzles, savePuzzle, getGame } from '../db'
 import { emit, on } from '../events'
 import { Explainer, type Reason } from '../explain'
 import { SITE_NAME } from '../importer'
 import { practiceGames, setPracticeGames } from '../practice'
 import { isSolved, queue, review } from '../schedule'
 import { engine, session, startImport } from '../session'
-import type { Puzzle } from '../types'
+import type { GameRecord, Puzzle } from '../types'
 import { haptic } from '../platform'
 import { chooseGames } from './chooser'
+import { dayOf, speedTag } from './picker'
 import { h, label, topBar } from './dom'
 import { explorer } from './explore'
 import { icon, type IconName } from './icons'
@@ -26,6 +27,8 @@ type Phase = 'ask' | 'checking' | 'wrong' | 'solved' | 'revealed' | 'error'
 
 export function puzzleScreen(): HTMLElement {
   let puzzle: Puzzle | null = null
+  /** The game it comes from. */
+  let source: GameRecord | undefined
   let phase: Phase = 'ask'
   /** Only the first attempt at a puzzle counts. */
   let attempted = false
@@ -71,12 +74,14 @@ export function puzzleScreen(): HTMLElement {
     if (loading) return
     loading = true
     const all = await allPuzzles()
-    loading = false
     // The chosen games may all be gone, with their account.
     if (practiceGames() && !all.some((p) => practiceGames()!.has(p.gameId))) setPracticeGames(null)
     const chosen = practiceGames()
     const line = queue(all, chosen)
-    puzzle = line[0] ?? null
+    const first = line[0] ?? null
+    source = first ? await getGame(first.gameId) : undefined
+    puzzle = first
+    loading = false
     waiting = line.length - 1
     gamesButton.replaceChildren(icon('games'), ...(chosen ? [h('span', { class: 'chosen', 'aria-hidden': 'true' }, String(chosen.size))] : []))
     gamesButton.setAttribute('aria-label', `Choose games, ${chosen ? `${chosen.size} chosen` : 'all included'}`)
@@ -224,9 +229,7 @@ export function puzzleScreen(): HTMLElement {
     const sign = (text: string) => h('span', { class: 'mark', 'aria-hidden': 'true' }, text)
     const king = document.createElement('piece')
     king.className = `king ${side.toLowerCase()}`
-    const date = new Date(p.playedAt)
-    const thisYear = date.getFullYear() === new Date().getFullYear()
-    const game = h('p', { class: 'detail game' }, h('span', {}, `vs ${p.opponent}`), h('span', {}, `, ${date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: thisYear ? undefined : 'numeric' })}`))
+    const game = h('p', { class: 'game' }, h('span', { class: 'opponent' }, h('span', { class: 'sr-only' }, 'against '), p.opponent), source && speedTag(source), h('span', { class: 'date' }, dayOf(p.playedAt)))
     const turn = h('span', { class: 'turn cg-wrap', 'aria-hidden': 'true' }, king)
     switch (phase) {
       case 'ask': return [...row(turn, `${side} to move`, game), h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Type a move', onclick: () => void typeMove() }, icon('keyboard'))]
@@ -242,7 +245,7 @@ export function puzzleScreen(): HTMLElement {
     const button = (name: IconName, text: string, onclick: () => void, kind = '') => h('button', { type: 'button', class: `button ${kind}`, onclick }, ...label(name, text))
     const answer = button('hint', 'Show answer', () => void reveal(), 'tonal')
     switch (phase) {
-      case 'ask': return waiting > 0 ? [answer, button('next', 'Skip', () => void skip(), 'tonal')] : [answer]
+      case 'ask': return waiting > 0 ? [answer, button('skip', 'Skip', () => void skip(), 'outlined')] : [answer]
       case 'checking': return [h('button', { type: 'button', class: 'button tonal', disabled: true }, ...label('hint', 'Show answer'))]
       case 'wrong':
       case 'error': return [button('retry', 'Try again', () => setPhase('ask')), answer]
