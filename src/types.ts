@@ -19,6 +19,8 @@ export interface GameRecord {
   ending?: string
   /** Such as "blitz". */
   speed?: string
+  /** Such as "Sicilian Defense: Alapin Variation". */
+  opening?: string
   status: 'pending' | 'done'
 }
 

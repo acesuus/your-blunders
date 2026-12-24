@@ -10,6 +10,9 @@ import mCross from '@material-symbols/svg-400/rounded/close.svg?raw'
 import mHint from '@material-symbols/svg-400/rounded/lightbulb-fill.svg?raw'
 import mRetry from '@material-symbols/svg-400/rounded/replay.svg?raw'
 import mNext from '@material-symbols/svg-400/rounded/arrow_forward.svg?raw'
+import mOpening from '@material-symbols/svg-400/rounded/menu_book.svg?raw'
+import mDates from '@material-symbols/svg-400/rounded/calendar_month.svg?raw'
+import mMoves from '@material-symbols/svg-400/rounded/grid_on.svg?raw'
 import mSkip from '@material-symbols/svg-400/rounded/skip_next.svg?raw'
 import mGames from '@material-symbols/svg-400/rounded/filter_list.svg?raw'
 import mKeyboard from '@material-symbols/svg-400/rounded/keyboard.svg?raw'
@@ -39,8 +42,10 @@ import {
   arrowUndoOutline,
   barChart,
   barChartOutline,
+  bookOutline,
   bulb,
   calendar,
+  calendarOutline,
   chevronForwardOutline,
   closeOutline,
   documentTextOutline,
@@ -49,6 +54,7 @@ import {
   filterOutline,
   flag,
   flash,
+  gridOutline,
   hardwareChipOutline,
   hourglass,
   informationCircleOutline,
@@ -86,6 +92,9 @@ const SETS = {
   hint: [mHint, bulb],
   retry: [mRetry, arrowUndoOutline],
   next: [mNext, arrowForwardOutline],
+  moves: [mMoves, gridOutline],
+  dates: [mDates, calendarOutline],
+  opening: [mOpening, bookOutline],
   skip: [mSkip, playSkipForwardOutline],
   games: [mGames, filterOutline],
   keyboard: [mKeyboard, textOutline],

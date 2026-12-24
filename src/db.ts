@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { keyOf } from './accounts'
+import { deleteList, deleteLists } from './lists'
 import type { GameRecord, Puzzle, Site } from './types'
 
 interface Schema extends DBSchema {
@@ -58,6 +59,7 @@ export async function finishGame(game: GameRecord, puzzles: Puzzle[]): Promise<v
 
 /** Deletes one account's games and their puzzles, all or nothing. */
 export async function deleteAccount(site: Site, username: string): Promise<void> {
+  await deleteList(site, username)
   const tx = (await db()).transaction(['games', 'puzzles'], 'readwrite')
   const gone = new Set((await tx.objectStore('games').getAll()).filter((g) => keyOf(g.site, g.username) === keyOf(site, username)).map((g) => g.id))
   for (const id of gone) await tx.objectStore('games').delete(id)
@@ -66,6 +68,7 @@ export async function deleteAccount(site: Site, username: string): Promise<void>
 }
 
 export async function deleteAll(): Promise<void> {
+  await deleteLists()
   const tx = (await db()).transaction(['games', 'puzzles'], 'readwrite')
   await tx.objectStore('games').clear()
   await tx.objectStore('puzzles').clear()

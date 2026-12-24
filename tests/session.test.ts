@@ -25,8 +25,9 @@ it('saves only finished games when stopped, and finishes the rest when continued
   const { allGames, allPuzzles } = await import('../src/db')
   const idle = () => vi.waitFor(() => expect(session.phase).toBe('idle'), 20_000)
 
+  const listed = () => vi.waitFor(() => expect([session.phase, session.list?.checking]).toEqual(['idle', false]), 20_000)
   startImport('lichess', 'thibault')
-  await idle()
+  await listed()
   expect(session.notice).toBeNull()
   const [first, second] = session.list!.games.map((g) => g.id)
   onSearch.run = () => void (session.game === 2 && session.move > 3 && stop())
@@ -43,3 +44,44 @@ it('saves only finished games when stopped, and finishes the rest when continued
   expect((await allGames()).every((g) => g.status === 'done')).toBe(true)
   expect(new Set((await allPuzzles()).map((p) => p.gameId))).toEqual(new Set([first, second]))
 }, 30_000)
+
+it('opens the saved list before asking for new games, keeps it offline, and forgets it with the account', async () => {
+  const lines = readFileSync('tests/fixtures/lichess-games.ndjson', 'utf8').trim().split('\n')
+  const { closeList, loadOlder, session, startImport } = await import('../src/session')
+  const { deleteAccount } = await import('../src/db')
+  const { loadList } = await import('../src/lists')
+  await deleteAccount('lichess', 'thibault')
+  let answer = async () => new Response(lines.slice(1).join('\n'))
+  vi.stubGlobal('fetch', () => answer())
+  const listed = () => vi.waitFor(() => expect([session.phase, session.list?.checking]).toEqual(['idle', false]), 5000)
+  startImport('lichess', 'thibault')
+  await listed()
+  const before = session.list!.games.map((g) => g.id)
+  await closeList()
+
+  // One new game. The saved ones are there while the site is still answering.
+  let send = () => {}
+  answer = () => new Promise((r) => (send = () => r(new Response(lines.join('\n')))))
+  startImport('lichess', 'Thibault')
+  await vi.waitFor(() => expect(session.list?.checking).toBe(true))
+  expect(session.list!.games.map((g) => g.id)).toEqual(before)
+  await vi.waitFor(() => (send(), expect(session.phase).toBe('idle')))
+  expect(session.list!.games).toHaveLength(before.length + 1)
+  expect(session.list!.games.slice(1).map((g) => g.id)).toEqual(before)
+  await closeList()
+
+  answer = async () => { throw new TypeError('Failed to fetch') }
+  startImport('lichess', 'thibault')
+  await vi.waitFor(() => expect(session.notice?.kind).toBe('error'))
+  expect(session.list).toMatchObject({ checking: true, more: false })
+  expect(session.list!.games).toHaveLength(before.length + 1)
+
+  // Older games join the end, and the search goes on until one of them matches.
+  answer = async () => new Response('')
+  loadOlder(() => false)
+  await listed()
+  expect(session.list!.games).toHaveLength(before.length + 1)
+  await closeList()
+  await deleteAccount('lichess', 'THIBAULT')
+  expect(await loadList('lichess', 'thibault')).toBeUndefined()
+})

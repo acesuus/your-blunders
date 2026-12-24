@@ -1,8 +1,8 @@
 import { isGameUrl, pgnToUci } from './chess'
 import type { GameRecord, Site } from './types'
 
-/** Games shown at a time. */
-export const PAGE = 10
+/** Games fetched at a time. Lichess sends about 20 a second. */
+export const PAGE = 50
 const PAUSE_MS = 1000
 const LICHESS_PERFS = 'ultraBullet,bullet,blitz,rapid,classical,correspondence'
 export const SITE_NAME: Record<Site, string> = { lichess: 'Lichess', chesscom: 'Chess.com' }
@@ -32,33 +32,47 @@ export function normalizeUsername(raw: string): string {
 }
 
 export interface GameSource {
-  /** The next 10 standard games, newest first. Fewer or none when they run out. */
+  /** The next page of standard games, newest first. Fewer or none when they run out. */
   next(options?: ImportOptions): Promise<GameRecord[]>
   readonly exhausted: boolean
+  /** Reached the games in `known`. Everything older is known too. */
+  readonly joined: boolean
+}
+
+interface SourceOptions {
+  /** Only games from before this time, in epoch milliseconds. */
+  before?: number | null
+  /** Games that are saved already. Reading stops there, and they aren't given again. */
+  known?: ReadonlySet<string>
 }
 
 /** One request's worth of games. `null` means there is nothing older. */
 type Step = (options: ImportOptions) => Promise<GameRecord[] | null>
 
 /** Pages back through a player's games. Requests are strictly one at a time. */
-export function gameSource(site: Site, rawName: string): GameSource {
+export function gameSource(site: Site, rawName: string, { before = null, known = new Set() }: SourceOptions = {}): GameSource {
   const name = normalizeUsername(rawName)
-  const step = site === 'lichess' ? lichessPages(name) : chessComPages(name)
+  let joined = false
+  const isKnown = (id: string) => known.has(id) && (joined = true)
+  const step = site === 'lichess' ? lichessPages(name, before, isKnown) : chessComPages(name, before, isKnown)
   // Kept between calls, so a failed request loses nothing and can be tried again.
   const ready: GameRecord[] = []
   const seen = new Set<string>()
   let ended = false
   return {
     get exhausted() {
-      return ended && !ready.length
+      return (ended || joined) && !ready.length
+    },
+    get joined() {
+      return joined
     },
     async next(options = {}) {
-      while (!ended && ready.length < PAGE) {
+      while (!ended && !joined && ready.length < PAGE) {
         const games = await step(options)
         if (!games) ended = true
         else for (const g of games) if (!seen.has(g.id)) ready.push((seen.add(g.id), g))
       }
-      if (!seen.size) throw new ImportError('no-games', `${name} has no finished standard games on ${SITE_NAME[site]} yet.`)
+      if (!seen.size && !joined && before === null) throw new ImportError('no-games', `${name} has no finished standard games on ${SITE_NAME[site]} yet.`)
       return ready.splice(0, PAGE)
     },
   }
@@ -105,6 +119,7 @@ interface LichessGame {
   createdAt: number
   status?: string
   speed?: string
+  opening?: { name: string }
   pgn?: string
   players: Record<'white' | 'black', { user?: { id: string; name: string }; aiLevel?: number }>
 }
@@ -113,7 +128,7 @@ interface LichessGame {
 const LICHESS_ENDINGS: Record<string, string> = { mate: 'checkmate', resign: 'resignation', outoftime: 'time', stalemate: 'stalemate' }
 const LICHESS_SPEEDS: Record<string, string> = { ultraBullet: 'ultrabullet' }
 
-export function parseLichessGames(ndjson: string, username: string): GameRecord[] {
+export function parseLichessGames(ndjson: string, username: string, isKnown = (_id: string) => false): GameRecord[] {
   const me = username.toLowerCase()
   const out: GameRecord[] = []
   for (const line of ndjson.split('\n')) {
@@ -122,11 +137,13 @@ export function parseLichessGames(ndjson: string, username: string): GameRecord[
     if (g.variant !== 'standard' || !g.pgn) continue
     const color = g.players.white.user?.id === me ? 'w' : g.players.black.user?.id === me ? 'b' : null
     if (!color) continue
+    const id = `lichess:${g.id}:${color}`
+    if (isKnown(id)) continue
     const moves = safeMoves(g.pgn, color)
     if (!moves) continue
     const other = color === 'w' ? g.players.black : g.players.white
     out.push({
-      id: `lichess:${g.id}:${color}`,
+      id,
       site: 'lichess',
       username,
       color,
@@ -141,32 +158,34 @@ export function parseLichessGames(ndjson: string, username: string): GameRecord[
   return out
 }
 
-function lichessDetails(g: LichessGame, color: 'w' | 'b'): Pick<GameRecord, 'result' | 'ending' | 'speed'> {
+function lichessDetails(g: LichessGame, color: 'w' | 'b'): Pick<GameRecord, 'result' | 'ending' | 'speed' | 'opening'> {
   const result = resultFor(g.pgn!, color)
   // Running out of time can also be a draw, and "Draw on time" would only confuse.
   const ending = result === 'draw' && g.status === 'outoftime' ? undefined : LICHESS_ENDINGS[g.status ?? '']
-  return { result, ending, speed: LICHESS_SPEEDS[g.speed ?? ''] ?? g.speed }
+  return { result, ending, speed: LICHESS_SPEEDS[g.speed ?? ''] ?? g.speed, opening: g.opening?.name }
 }
 
-function lichessPages(name: string): Step {
+function lichessPages(name: string, before: number | null, isKnown: (id: string) => boolean): Step {
   /** Creation time of the oldest game received. */
-  let oldest: number | null = null
+  let oldest = before
+  let asked = false
   let last = false
   return async (options) => {
     if (last) return null
-    if (oldest !== null) await pauseBetween(options)
+    if (asked) await pauseBetween(options)
+    asked = true
     const ndjson = await fromLichess(name, oldest, options)
     const times = ndjson.split('\n').filter((l) => l.trim()).map((l) => (JSON.parse(l) as LichessGame).createdAt)
     // Counts every game received, because unusable ones are left out of the parsed list.
     if (times.length < PAGE) last = true
     if (times.length) oldest = Math.min(...times)
-    return parseLichessGames(ndjson, name)
+    return parseLichessGames(ndjson, name, isKnown)
   }
 }
 
 async function fromLichess(name: string, before: number | null, options: ImportOptions): Promise<string> {
   const until = before === null ? '' : `&until=${before - 1}`
-  const url = `https://lichess.org/api/games/user/${encodeURIComponent(name)}?max=${PAGE}${until}&pgnInJson=true&perfType=${LICHESS_PERFS}`
+  const url = `https://lichess.org/api/games/user/${encodeURIComponent(name)}?max=${PAGE}${until}&pgnInJson=true&opening=true&perfType=${LICHESS_PERFS}`
   const res = await request('lichess', url, options, 'application/x-ndjson')
   if (res.status !== 404) return res.text()
 
@@ -192,12 +211,23 @@ interface ChessComGame {
   end_time: number
   uuid?: string
   time_class?: string
+  /** A link such as https://www.chess.com/openings/Sicilian-Defense-Alapin-Variation-2...Nf6 */
+  eco?: string
   white: { username: string; result?: string }
   black: { username: string; result?: string }
 }
 
+/** Chess.com only gives a link. This writes its end the way Lichess does: "Sicilian Defense: Alapin Variation". */
+export function chessComOpening(link: string | undefined): string | undefined {
+  const words = /\/openings\/([^/?#]+)$/.exec(link ?? '')?.[1]?.replace(/\.{3}.*$|-(with-)?\d.*$/, '').replace(/^Closed-(?=Sicilian)/, '')
+  if (!words || words === 'Undefined') return undefined
+  const [, family = words, variation] = /^(.+?-(?:Defense|Opening|Game|Gambit|Countergambit|Attack|System)(?:-Accepted|-Declined)?)(?:-(.+))?$/.exec(words) ?? []
+  const text = variation ? `${family}: ${variation}` : family
+  return text.replaceAll('-', ' ').replace(/\b(Caro|Semi|Nimzo|Nimzowitsch|Blackmar) (?=Kann|Slav|Indian|Larsen|Diemer)/g, '$1-').replace(/\b(King|Queen|Bishop|Bird|Petrov|Alekhine)s\b/g, "$1's")
+}
+
 /** Takes up to `limit` usable games off the front of the queue. A month can hold thousands, so the rest wait. */
-export function takeChessComGames(queue: ChessComGame[], username: string, limit = PAGE): GameRecord[] {
+export function takeChessComGames(queue: ChessComGame[], username: string, limit = PAGE, isKnown = (_id: string) => false): GameRecord[] {
   const me = username.toLowerCase()
   const out: GameRecord[] = []
   while (queue.length && out.length < limit) {
@@ -205,10 +235,12 @@ export function takeChessComGames(queue: ChessComGame[], username: string, limit
     if (g.rules !== 'chess' || !g.pgn || !isGameUrl(g.url, 'chesscom')) continue
     const color = g.white.username.toLowerCase() === me ? 'w' : g.black.username.toLowerCase() === me ? 'b' : null
     if (!color) continue
+    const id = `chesscom:${new URL(g.url).pathname.replace(/^\/game\//, '')}:${color}`
+    if (isKnown(id)) break
     const moves = safeMoves(g.pgn, color)
     if (!moves) continue
     out.push({
-      id: `chesscom:${new URL(g.url).pathname.replace(/^\/game\//, '')}:${color}`,
+      id,
       site: 'chesscom',
       username,
       color,
@@ -220,13 +252,14 @@ export function takeChessComGames(queue: ChessComGame[], username: string, limit
       // The side that didn't win carries the reason, and in a draw both do.
       ending: CHESSCOM_ENDINGS[(g.white.result === 'win' ? g.black : g.white).result ?? ''],
       speed: g.time_class,
+      opening: chessComOpening(g.eco),
       status: 'pending',
     })
   }
   return out
 }
 
-function chessComPages(name: string): Step {
+function chessComPages(name: string, before: number | null, isKnown: (id: string) => boolean): Step {
   const base = `https://api.chess.com/pub/player/${encodeURIComponent(name.toLowerCase())}/games/`
   /** Months still to read, oldest first. */
   let months: string[] | null = null
@@ -237,6 +270,8 @@ function chessComPages(name: string): Step {
       if (res.status === 404 || res.status === 410) throw unknownUser('chesscom', name)
       const { archives = [] } = (await res.json()) as { archives?: string[] }
       months = archives.flatMap((url) => /\/games\/(\d{4}\/\d{2})$/.exec(url)?.[1] ?? [])
+      // A day of slack, because their months may not start when ours do.
+      if (before !== null) months = months.filter((m) => m <= new Date(before + 86_400_000).toISOString().slice(0, 7).replace('-', '/'))
     }
     if (!queue.length) {
       const month = months.at(-1)
@@ -244,10 +279,10 @@ function chessComPages(name: string): Step {
       await pauseBetween(options)
       const res = await request('chesscom', base + month, options, 'application/json')
       const { games = [] } = res.ok ? ((await res.json()) as { games?: ChessComGame[] }) : {}
-      queue = games.sort((a, b) => b.end_time - a.end_time)
+      queue = games.filter((g) => before === null || g.end_time * 1000 < before).sort((a, b) => b.end_time - a.end_time)
       months.pop()
     }
-    return takeChessComGames(queue, name)
+    return takeChessComGames(queue, name, PAGE, isKnown)
   }
 }
 

@@ -47,6 +47,8 @@ If you deploy without the workflow, set `VITE_SOURCE_URL` to your public reposit
 | Part | File |
 | --- | --- |
 | Lichess and Chess.com import | `src/importer.ts` |
+| Saved game lists | `src/lists.ts` |
+| Search and filters | `src/filter.ts` |
 | Player profiles (picture, title, ratings) | `src/profile.ts` |
 | Stockfish worker and search queue | `src/engine.ts` |
 | Score perspective and thresholds | `src/score.ts` |
@@ -61,7 +63,7 @@ If you deploy without the workflow, set `VITE_SOURCE_URL` to your public reposit
 
 - Each of your moves gets a quick search (150 ms per position) before and after the move. Drops of 0.12 or more in win chance are searched again for 700 ms, and a blunder is saved when the confirmed drop is at least 0.20.
 - Searches are limited by time, so a slower phone searches less deeply and results can differ between devices.
-- Import lists the latest 10 standard games. "Load older games" adds 10 more at a time, and up to 50 can be analyzed in one go. Nothing is saved for games that were not chosen. The account itself is remembered, and removing it deletes its games and blunders from the device. Blunders from finished games can be fixed while the rest are analyzed.
+- Import fetches the latest 50 standard games, and adds 50 more at a time while scrolling. Fetched games are saved on the device, so the list opens at once and offline while newer games are looked up. It can be searched by opponent or opening and filtered by kind of game, opening, dates (which fetches as far back as they need) and the first moves, played on a board. Moves are compared in the order they were played, so the same position by another route is not found. Up to 50 games can be analyzed in one go. Removing an account deletes its games and blunders from the device. Blunders from finished games can be fixed while the rest are analyzed.
 - Explanations are written from the moves Stockfish expects next: checkmates, pieces won or lost, attacks and pieces saved. When none of those apply, they give your win chance.
 - After a blunder, "Analyze" opens a board where either side can make any move. Stockfish looks at each position in three short passes, 1.5 seconds in all, and then rests. It lists the three best lines, and tapping a move in one plays it out. Numbers are in pawns: plus is good for White. It works offline and keeps one line of moves at a time.
 - Blunders come from every analyzed game unless you choose some. Analyzing new games goes back to all of them. Skip sends a blunder to the back of the line.

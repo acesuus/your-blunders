@@ -4,6 +4,7 @@ import { finishGame, pendingGames, queueGames } from './db'
 import { Engine } from './engine'
 import { emit } from './events'
 import { gameSource, ImportError, type GameSource } from './importer'
+import { loadList, saveList, type SavedList } from './lists'
 import { setPracticeGames } from './practice'
 import type { GameRecord, Puzzle, Site } from './types'
 
@@ -25,8 +26,8 @@ export interface SessionState {
   notice: { kind: 'done' | 'info' | 'error'; text: string; field?: boolean } | null
   /** Whose games were asked for last. */
   account: { site: Site; username: string } | null
-  /** Fetched games waiting for the user's choice. Nothing is saved until they choose. */
-  list: { site: Site; username: string; games: GameRecord[]; more: boolean } | null
+  /** Games waiting for the user's choice. `checking` until the site has been asked for newer ones. */
+  list: (SavedList & { site: Site; username: string; checking: boolean }) | null
 }
 
 export const session: SessionState = { phase: 'idle', game: 0, games: 0, move: 0, moves: 0, current: null, ply: -1, trace: [], latest: null, found: 0, notice: null, account: null, list: null }
@@ -43,25 +44,51 @@ function update(patch: Partial<SessionState>) {
   listener()
 }
 
-/** Fetches the latest games for the user to choose from. */
+/** More new games than this start the saved list again, so opening it never means minutes of loading. */
+const MAX_NEW = 200
+
+/** Shows the saved games at once and asks the site for newer ones. */
 export function startImport(site: Site, username: string) {
   run(async (signal) => {
-    update({ phase: 'fetching', list: null, account: { site, username } })
-    source = gameSource(site, username)
-    const games = await source.next({ signal })
+    const saved = await loadList(site, username)
+    signal.throwIfAborted()
+    source = null
+    update({ phase: 'fetching', list: saved ? { ...saved, site, username, checking: true } : null, account: { site, username } })
+    const from = gameSource(site, username, { known: new Set(saved?.games.map((g) => g.id)) })
+    const games = await from.next({ signal })
+    while (saved && !from.exhausted && games.length < MAX_NEW) games.push(...(await from.next({ signal })))
+    const joined = saved && from.joined && from.exhausted
+    if (joined) games.push(...saved.games)
+    // A long game can be among the new ones although it began before some of the saved ones.
+    games.sort((a, b) => b.playedAt - a.playedAt)
+    const list = { games, more: joined ? saved.more : !from.exhausted }
+    if (!saved) source = from
+    await saveList(site, username, list)
     markChecked(site, username)
-    update({ list: { site, username, games, more: !source.exhausted } })
+    update({ list: { ...list, site, username, checking: false } })
   })
 }
 
-export function loadOlder() {
+/** Requests for older games one tap can make while nothing matches the search. */
+const MAX_PAGES = 4
+
+/** Adds older games until `enough` says these are what the user is looking for. */
+export function loadOlder(enough: (older: GameRecord[]) => boolean, pages = MAX_PAGES) {
   const { list } = session
-  if (!list || !source) return
-  const from = source
+  if (!list) return
   run(async (signal) => {
-    update({ phase: 'fetching' })
-    const games = await from.next({ signal })
-    update({ list: { ...list, games: [...list.games, ...games], more: !from.exhausted } })
+    update({ phase: 'fetching', list: { ...list, checking: false } })
+    const { site, username } = list
+    const from = (source ??= gameSource(site, username, { before: list.games.at(-1)?.playedAt }))
+    let { games } = list
+    for (let page = 0; page < pages; page++) {
+      const older = await from.next({ signal })
+      games = [...games, ...older]
+      const now = { games, more: !from.exhausted }
+      await saveList(site, username, now)
+      update({ list: { ...now, site, username, checking: false } })
+      if (from.exhausted || enough(older)) break
+    }
   })
 }
 
@@ -71,7 +98,9 @@ export async function closeList() {
   update({ list: null, notice: null })
 }
 
-export function analyzeChosen(ids: ReadonlySet<string>) {
+export async function analyzeChosen(ids: ReadonlySet<string>) {
+  // Looking for more games can wait.
+  if (controller) await stop()
   const { list } = session
   if (!list || !ids.size) return
   run(async (signal) => {

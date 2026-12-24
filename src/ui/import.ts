@@ -1,6 +1,7 @@
 import { accountsIn, forgetAccount, keyOf, loadChecked, loadLastUser, loadProfiles, saveLastUser, saveProfile, type Account } from '../accounts'
 import { allGames, allPuzzles, deleteAccount } from '../db'
 import { emit, on } from '../events'
+import { speedOf } from '../filter'
 import { normalizeUsername, SITE_NAME } from '../importer'
 import { isInstalled, platform } from '../platform'
 import { fetchProfile } from '../profile'
@@ -10,7 +11,7 @@ import type { Site } from '../types'
 import { analyzingView } from './analyzing'
 import { confirmDanger, h, label, plural, screen, toast } from './dom'
 import { icon } from './icons'
-import { gamePicker, SPEED_ICON } from './picker'
+import { gamePicker } from './picker'
 
 export function importScreen(): HTMLElement {
   const saved = loadLastUser()
@@ -108,7 +109,7 @@ export function importScreen(): HTMLElement {
       const picture = h('img', { src: profile.picture, alt: '', referrerpolicy: 'no-referrer', onload: () => avatar.replaceChildren(picture) })
     }
     const ratings = Object.entries(profile?.ratings ?? {}).flatMap(([speed, rating]) => {
-      const kind = SPEED_ICON[speed]
+      const kind = speedOf(speed)
       return kind ? [h('li', { class: `speed ${kind}` }, icon(kind), h('strong', {}, String(rating)), h('span', {}, speed === 'correspondence' ? 'daily' : speed))] : []
     })
     return h('section', { class: 'card' },
@@ -121,7 +122,7 @@ export function importScreen(): HTMLElement {
         a.unsolved > 0 ? count(a.unsolved, `${a.unsolved === 1 ? 'blunder' : 'blunders'} to fix`) : a.puzzles > 0 && h('span', { class: 'ended win' }, h('strong', {}, 'All fixed')),
         count(a.games, a.games === 1 ? 'game' : 'games')])),
       h('button', { type: 'button', class: `button ${main ? '' : 'tonal'}`, onclick: () => startImport(a.site, a.username) },
-        h('span', {}, 'Check for new games'), h('span', { class: 'sr-only' }, ` from ${a.username} on ${SITE_NAME[a.site]}`)))
+        h('span', {}, 'Browse games'), h('span', { class: 'sr-only' }, ` of ${a.username} on ${SITE_NAME[a.site]}`)))
   }
 
   async function remove(a: Account) {
@@ -155,7 +156,7 @@ export function importScreen(): HTMLElement {
     const wasPicking = !picker.root.hidden
     picker.root.hidden = !picking
     picker.update(analyzed)
-    heading.textContent = picking ? picker.title() : adding && !busy ? 'Add an account' : first && !busy ? 'Learn from your blunders' : 'Import'
+    heading.textContent = picking ? picker.title : adding && !busy ? 'Add an account' : first && !busy ? 'Learn from your blunders' : 'Import'
     lead.hidden = !picking
     lead.textContent = picker.lead()
     const replaying = busy && Boolean(s.current)
