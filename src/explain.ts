@@ -21,11 +21,15 @@ export interface Outcome {
   reply: Move | null
   /** Pieces each side ends up having taken, equal ones left out. Null when the line stops mid-exchange. */
   material: { won: PieceSymbol[]; lost: PieceSymbol[]; net: number } | null
+  /** The moves that show why, starting with `move`. */
+  line: Move[]
 }
 
 export interface Reason {
   move: string
   text: string
+  /** The moves that show why, starting with `move`. */
+  line: Move[]
 }
 
 export function outcomeOf(history: string[], uci: string, after: Pick<Evaluation, 'score' | 'line'> | null): Outcome {
@@ -33,7 +37,7 @@ export function outcomeOf(history: string[], uci: string, after: Pick<Evaluation
   const move = playUci(chess, uci)!
   if (chess.isGameOver()) {
     const checkmate = chess.isCheckmate()
-    return { move, win: checkmate ? 1 : 0.5, mate: null, checkmate, reply: null, material: exchange([move]) }
+    return { move, win: checkmate ? 1 : 0.5, mate: null, checkmate, reply: null, material: exchange([move]), line: [move] }
   }
   const moves = [move]
   for (const next of after?.line ?? []) {
@@ -44,23 +48,33 @@ export function outcomeOf(history: string[], uci: string, after: Pick<Evaluation
   const score: Score = after!.score
   // The score is the opponent's, who is to move. The mating move itself has already been played.
   const mate = score.type === 'mate' ? -score.value : null
-  return { move, win: winChanceForMover(score), mate, checkmate: false, reply: moves[1] ?? null, material: exchange(moves) }
+  const material = exchange(moves)
+  // A claim about material ends where the count does. Later captures would seem to contradict it.
+  const line = mate !== null ? moves : material?.net ? untilCalm(moves).moves : moves.slice(0, HORIZON)
+  return { move, win: winChanceForMover(score), mate, checkmate: false, reply: moves[1] ?? null, material, line }
+}
+
+/** The moves up to where two in a row neither take nor give check. */
+function untilCalm(line: Move[]): { moves: Move[]; settled: boolean } {
+  let quiet = 0
+  for (const [i, m] of line.slice(0, HORIZON).entries()) {
+    quiet = m.captured || m.san.includes('+') ? 0 : quiet + 1
+    if (quiet >= 2) return { moves: line.slice(0, i + 1), settled: true }
+  }
+  return { moves: line.slice(0, HORIZON), settled: false }
 }
 
 /** Adds up what is taken until the position calms down. */
 function exchange(line: Move[]): Outcome['material'] {
   const won: PieceSymbol[] = []
   const lost: PieceSymbol[] = []
-  let quiet = 0
-  let settled = false
-  for (const [i, m] of line.slice(0, HORIZON).entries()) {
+  const { moves, settled } = untilCalm(line)
+  for (const [i, m] of moves.entries()) {
     const mine = i % 2 === 0
     if (m.promotion) return null
     if (m.captured) (mine ? won : lost).push(m.captured)
-    quiet = m.captured || m.san.includes('+') ? 0 : quiet + 1
-    if ((settled = quiet >= 2)) break
   }
-  if (!settled && line.length > 1 && line[Math.min(line.length, HORIZON) - 1]!.captured) return null
+  if (!settled && moves.length > 1 && moves.at(-1)!.captured) return null
   for (const piece of [...won]) {
     const same = lost.findIndex((other) => VALUE[other] === VALUE[piece])
     if (same < 0) continue
@@ -197,16 +211,18 @@ export class Explainer {
     const best = await this.outcome(p, p.bestUci)
     if (uci && !correct) {
       const tried = await this.outcome(p, uci)
-      return [{ move: tried.move.san, text: whyBad(tried, best, true) }]
+      // Stop before the answer, in case it turns up later in the line.
+      const answer = tried.line.findIndex((m) => m.lan === p.bestUci)
+      return [{ move: tried.move.san, text: whyBad(tried, best, true), line: answer < 0 ? tried.line : tried.line.slice(0, answer) }]
     }
     const played = await this.outcome(p, p.playedUci)
     const before = p.history.length ? positionAfter(p.history).history({ verbose: true }).at(-1)! : null
-    const good = { move: p.bestSan, text: whyGood(best, played, before) }
+    const good = { move: p.bestSan, text: whyGood(best, played, before), line: best.line }
     if (uci && uci !== p.bestUci) {
       const tried = await this.outcome(p, uci)
-      return [{ move: tried.move.san, text: whyGood(tried, played, before) }, good]
+      return [{ move: tried.move.san, text: whyGood(tried, played, before), line: tried.line }, good]
     }
-    return [good, { move: `${p.playedSan}??`, text: whyBad(played, best, false) }]
+    return [good, { move: `${p.playedSan}??`, text: whyBad(played, best, false), line: played.line }]
   }
 }
 

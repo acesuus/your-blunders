@@ -43,7 +43,7 @@ export interface Puzzle {
   winAfter: number
   /** 0 until solved on the first try. Older versions kept counting, so it can be above 1. */
   stage: number
-  /** No longer used. Kept so backups work with older versions. */
+  /** No longer used. Kept because stored puzzles have it. */
   due: string
   /** Found an acceptable move at least once, retries included. See isSolved() for what counts. */
   solved: boolean

@@ -69,7 +69,7 @@ async function pauseBetween({ pause = wait, signal }: ImportOptions) {
   signal?.throwIfAborted()
 }
 
-async function request(site: Site, url: string, { signal, fetch: f = fetch }: ImportOptions, accept: string): Promise<Response> {
+export async function request(site: Site, url: string, { signal, fetch: f = fetch }: ImportOptions, accept: string): Promise<Response> {
   const label = SITE_NAME[site]
   let res: Response
   try {
@@ -78,7 +78,7 @@ async function request(site: Site, url: string, { signal, fetch: f = fetch }: Im
   } catch (error) {
     if (signal?.aborted) throw error
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      throw new ImportError('offline', 'You’re offline. Connect to import games. Saved puzzles still work.')
+      throw new ImportError('offline', 'You’re offline. Connect to import games. You can still fix saved blunders.')
     }
     throw new ImportError('unreachable', `Couldn’t reach ${label}. Check your connection and try again.`)
   }

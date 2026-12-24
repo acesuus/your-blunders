@@ -27,8 +27,8 @@
   .lead { margin-top: -12px; }
 
   /* State layers and ripples */
-  .button, .text-button, .icon-button, .row:is(a, button), .piece-choice { position: relative; overflow: hidden; }
-  :is(.button, .text-button, .icon-button, .row:is(a, button), .piece-choice, .segmented span)::after { content: ''; position: absolute; inset: 0; background: currentColor; opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+  .button, .text-button, .icon-button, .row:is(a, button, summary), .piece-choice { position: relative; overflow: hidden; }
+  :is(.button, .text-button, .icon-button, .row:is(a, button, summary), .piece-choice, .segmented span)::after { content: ''; position: absolute; inset: 0; background: currentColor; opacity: 0; pointer-events: none; transition: opacity 0.15s; }
   :is(.button, .text-button, .icon-button, .row, .piece-choice):active::after { opacity: 0.1; }
   :is(.button, .text-button, .icon-button, .row, .piece-choice):focus-visible::after { opacity: 0.1; }
   .button:disabled::after { opacity: 0; }
@@ -66,7 +66,7 @@
   .row { gap: 16px; }
   .glyph { color: var(--text-2); }
   .row.danger .glyph { color: inherit; }
-  .chevron { display: none; }
+  a .chevron { display: none; }
 
   .alert { padding: 24px; border-radius: 28px; }
   .alert h2 { font-size: 1.5rem; line-height: 2rem; font-weight: 400; }
@@ -88,6 +88,6 @@
   nav a[aria-current] { color: var(--tint-text); }
   nav a[aria-current] .tab-icon { background: var(--tonal); color: var(--on-tonal); animation: pill 0.2s cubic-bezier(0.2, 0, 0, 1); }
   .tab-label { font-size: 0.75rem; line-height: 1rem; font-weight: 500; }
-  .badge { top: 0; left: 30px; min-width: 16px; padding: 0 4px; border-radius: 8px; font-size: 11px; line-height: 16px; }
+  .badge { top: -2px; left: 38px; min-width: 16px; padding: 0 4px; border-radius: 8px; font-size: 11px; line-height: 16px; }
 }
 @keyframes pill { from { clip-path: inset(0 40% round 16px); } to { clip-path: inset(0 0 round 16px); } }

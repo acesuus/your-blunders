@@ -1,19 +1,26 @@
 import { Chessground } from '@lichess-org/chessground'
 import type { Api } from '@lichess-org/chessground/api'
-import type { Dests, Key } from '@lichess-org/chessground/types'
+import type { Key } from '@lichess-org/chessground/types'
 import { Chess, type Move } from 'chess.js'
+import { accountsIn, loadChecked } from '../accounts'
 import { judge } from '../analysis'
-import { playUci } from '../chess'
 import { allGames, allPuzzles, savePuzzle } from '../db'
 import { emit, on } from '../events'
-import { Explainer } from '../explain'
+import { Explainer, type Reason } from '../explain'
 import { SITE_NAME } from '../importer'
-import { queue, review } from '../schedule'
-import { engine } from '../session'
+import { practiceGames, setPracticeGames } from '../practice'
+import { isSolved, queue, review } from '../schedule'
+import { engine, session, startImport } from '../session'
 import type { Puzzle } from '../types'
 import { haptic } from '../platform'
-import { h, label, openDialog, topBar } from './dom'
+import { chooseGames } from './chooser'
+import { h, label, topBar } from './dom'
+import { explorer } from './explore'
 import { icon, type IconName } from './icons'
+import { boardMove, destsOf, positionText, sideName, stepper, typedMove } from './moves'
+
+/** Time to take in each move when a line is played out. */
+const STEP_MS = 900
 
 type Phase = 'ask' | 'checking' | 'wrong' | 'solved' | 'revealed' | 'error'
 
@@ -27,31 +34,52 @@ export function puzzleScreen(): HTMLElement {
   let failure = ''
   let ground: Api | null = null
   let loading = false
+  /** Unsolved puzzles waiting after this one. */
+  let waiting = 0
 
   const title = h('h1', { class: 'bar-text', tabindex: '-1' })
   const gameLink = h('a', { class: 'icon-button', target: '_blank', rel: 'noopener noreferrer' }, icon('external'))
+  const gamesButton = h('button', { type: 'button', class: 'icon-button games-button', onclick: () => void choose() })
   const board = h('div', { class: 'board' })
+  const position = h('p', { class: 'sr-only' })
+  /** Step controls for the line being shown. Under the board, so they stay in view on a small phone. */
+  const player = h('div', { class: 'player', role: 'group', 'aria-label': 'Moves' })
   const feedback = h('div', { class: 'feedback', role: 'status' })
   const why = h('div', { class: 'why', 'aria-live': 'polite' })
   const actions = h('div', { class: 'actions' })
   const explainer = new Explainer(engine)
   /** Changes with every phase, so a late explanation is dropped. */
   let turn = 0
+  let replay = 0
   const play = h(
     'div',
     { class: 'play' },
-    h('div', { class: 'bar inline' }, title, gameLink),
-    board, feedback, why, actions,
+    h('div', { class: 'bar inline' }, title, gamesButton, gameLink),
+    board, position, player, feedback, why, actions,
   )
   const empty = h('div', { class: 'empty' })
-  const root = h('section', { class: 'screen puzzle' }, play, empty)
+  const explore = explorer(() => {
+    play.hidden = !puzzle
+    if (root.hidden || !puzzle) return
+    drawBoard(puzzle)
+    player.replaceChildren()
+    title.focus({ preventScroll: true })
+  })
+  const root = h('section', { class: 'screen puzzle' }, play, empty, explore.root)
 
   async function next() {
     if (loading) return
     loading = true
     const all = await allPuzzles()
     loading = false
-    puzzle = queue(all)[0] ?? null
+    // The chosen games may all be gone, with their account.
+    if (practiceGames() && !all.some((p) => practiceGames()!.has(p.gameId))) setPracticeGames(null)
+    const chosen = practiceGames()
+    const line = queue(all, chosen)
+    puzzle = line[0] ?? null
+    waiting = line.length - 1
+    gamesButton.replaceChildren(icon('games'), ...(chosen ? [h('span', { class: 'chosen', 'aria-hidden': 'true' }, String(chosen.size))] : []))
+    gamesButton.setAttribute('aria-label', `Choose games, ${chosen ? `${chosen.size} chosen` : 'all included'}`)
     attempted = false
     play.hidden = !puzzle
     empty.hidden = Boolean(puzzle)
@@ -61,24 +89,67 @@ export function puzzleScreen(): HTMLElement {
   }
 
   async function renderEmpty(all: Puzzle[]) {
-    if (!all.length) {
-      const analyzed = (await allGames()).some((g) => g.status === 'done')
+    const games = await allGames()
+    if (puzzle) return
+    if (session.current) {
       empty.replaceChildren(
-        topBar('Puzzles'),
+        topBar('Blunders'),
+        h('span', { class: 'hero-icon' }, icon('analyze')),
+        h('h1', { class: 'large-title' }, 'Finding your blunders'),
+        h('a', { class: 'button', href: '#import' }, 'See progress'),
+      )
+      return
+    }
+    // The account checked last, so new games are one tap away.
+    const account = accountsIn(games, loadChecked())[0]
+    const more = (text: string) => account
+      ? h('a', { class: 'button', href: '#import', onclick: () => session.list || startImport(account.site, account.username) }, ...label('import', 'Check for new games'))
+      : h('a', { class: 'button', href: '#import' }, ...label('import', text))
+    if (!all.length) {
+      const analyzed = games.some((g) => g.status === 'done')
+      empty.replaceChildren(
+        topBar('Blunders'),
         h('span', { class: 'hero-icon' }, icon('puzzle')),
-        h('h1', { class: 'large-title' }, analyzed ? 'No blunders to solve' : 'No puzzles yet'),
-        h('p', { class: 'lead' }, analyzed ? 'Your analyzed games had no big mistakes. Import more games after you play.' : 'Import your games and each blunder becomes a puzzle here.'),
-        h('a', { class: 'button', href: '#import' }, ...label('import', 'Import games')),
+        h('h1', { class: 'large-title' }, analyzed ? 'No blunders to fix' : 'No blunders yet'),
+        more('Import games'),
+      )
+      return
+    }
+    if (queue(all).length) {
+      empty.replaceChildren(
+        topBar('Blunders'),
+        h('span', { class: 'hero-icon' }, icon('crown')),
+        h('h1', { class: 'large-title' }, 'These games are fixed'),
+        h('div', { class: 'stack' },
+          h('button', { type: 'button', class: 'button', onclick: () => practice(null) }, 'Fix all games'),
+          h('button', { type: 'button', class: 'button tonal', onclick: () => void choose() }, ...label('games', 'Choose games'))),
       )
       return
     }
     empty.replaceChildren(
-      topBar('Puzzles'),
-      h('span', { class: 'hero-icon' }, icon('allDone')),
-      h('h1', { class: 'large-title' }, 'All solved'),
-      h('p', { class: 'lead' }, 'Add more games to get new puzzles. You can add as many as you like.'),
-      h('a', { class: 'button', href: '#import' }, ...label('import', 'Add more games')),
+      topBar('Blunders'),
+      h('span', { class: 'hero-icon' }, icon('crown')),
+      h('h1', { class: 'large-title' }, 'All fixed'),
+      more('Add more games'),
     )
+  }
+
+  async function choose() {
+    const [games, all] = await Promise.all([allGames(), allPuzzles()])
+    const chosen = await chooseGames(games, all, practiceGames())
+    if (chosen !== undefined) practice(chosen)
+  }
+
+  function practice(games: ReadonlySet<string> | null) {
+    setPracticeGames(games)
+    void next().then(() => puzzle && title.focus({ preventScroll: true }))
+  }
+
+  /** To the back of the line, without the answer. */
+  async function skip() {
+    await record(false)
+    await next()
+    title.focus({ preventScroll: true })
   }
 
   function setPhase(to: Phase) {
@@ -98,22 +169,43 @@ export function puzzleScreen(): HTMLElement {
   async function explain(p: Puzzle) {
     const mine = ++turn
     why.replaceChildren()
+    player.replaceChildren()
     why.style.minHeight = ''
     play.style.removeProperty('--why')
     if (phase !== 'wrong' && phase !== 'solved' && phase !== 'revealed') return
     why.append(h('p', { class: 'detail' }, 'Working out why…'))
     // Room for the usual two or four lines, so the board changes size once and not again when the text arrives.
-    const lines = phase === 'wrong' ? 2 : 4
-    makeRoom(lines)
+    makeRoom()
     const reasons = await explainer.explain(p, phase === 'revealed' ? null : triedUci, phase === 'solved').catch(() => [])
     if (mine !== turn) return
-    why.replaceChildren(...reasons.map((r) => h('p', {}, h('strong', {}, r.move), ` ${r.text}`)))
-    makeRoom(lines)
+    why.replaceChildren(...reasons.map((r) => h('div', { class: 'reason' },
+      h('p', {}, h('strong', {}, r.move), ` ${r.text}`),
+      r.line.length > 1 && h('button', { type: 'button', class: 'text-button', onclick: () => showMoves(p, r) }, 'Show moves', h('span', { class: 'sr-only' }, ` for ${r.move}`)))))
+    makeRoom()
+  }
+
+  /** Plays the line behind a reason on the board, from the puzzle's position. Any tap on the controls takes over from the playback. */
+  function showMoves(p: Puzzle, { line }: Reason) {
+    const steps = stepper((i) => show(i))
+    const show = (i: number, playing = false) => {
+      clearTimeout(replay)
+      const m = line[i]
+      const fen = m?.after ?? p.fen
+      ground?.set({ fen, lastMove: m && [m.from, m.to], turnColor: sideName(new Chess(fen).turn()), check: /[+#]$/.test(m?.san ?? '') })
+      position.textContent = positionText(new Chess(fen))
+      steps.show(i)
+      if (playing && i < line.length - 1) replay = window.setTimeout(show, STEP_MS, i + 1, true)
+    }
+    steps.setMoves(line)
+    player.replaceChildren(...steps.parts)
+    show(-1, true)
   }
 
   /** On a short screen the board gives up some of its size to the explanation. */
-  function makeRoom(lines: number) {
+  function makeRoom() {
     why.style.minHeight = ''
+    if (!why.offsetHeight) return
+    const lines = phase === 'wrong' ? 2 : 4
     const line = parseFloat(getComputedStyle(why).lineHeight) || 21
     const height = Math.max(why.offsetHeight, lines * line + 18)
     why.style.minHeight = `${height}px`
@@ -128,6 +220,8 @@ export function puzzleScreen(): HTMLElement {
       h('div', { class: 'result' }, h('p', { class: 'headline' }, headline), typeof detail === 'string' ? h('p', { class: 'detail' }, detail) : detail),
     ]
     const badge = (name: IconName) => h('span', { class: 'mark' }, icon(name))
+    /** The marks chess books put after a move: !! brilliant, ! good, ? mistake. The headline says the same. */
+    const sign = (text: string) => h('span', { class: 'mark', 'aria-hidden': 'true' }, text)
     const king = document.createElement('piece')
     king.className = `king ${side.toLowerCase()}`
     const date = new Date(p.playedAt)
@@ -136,9 +230,9 @@ export function puzzleScreen(): HTMLElement {
     const turn = h('span', { class: 'turn cg-wrap', 'aria-hidden': 'true' }, king)
     switch (phase) {
       case 'ask': return [...row(turn, `${side} to move`, game), h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Type a move', onclick: () => void typeMove() }, icon('keyboard'))]
-      case 'checking': return row(turn, `Checking ${tried}…`, 'Asking the engine')
-      case 'wrong': return row(badge('cross'), tried === p.playedSan ? `${tried} is the move you played` : `${tried} gives too much away`)
-      case 'solved': return row(badge('check'), tried === p.bestSan ? `${tried} is the best move` : `${tried} works`, tried === p.bestSan ? undefined : `${p.bestSan} is even better`)
+      case 'checking': return row(turn, `Checking ${tried}…`)
+      case 'wrong': return row(sign(tried === p.playedSan ? '??' : '?'), tried === p.playedSan ? `${tried} is the move you played` : `${tried} gives too much away`)
+      case 'solved': return row(sign(tried === p.bestSan ? '!!' : '!'), tried === p.bestSan ? `${tried} is the best move` : `${tried} works`, tried === p.bestSan ? undefined : `${p.bestSan} is even better`)
       case 'revealed': return row(badge('hint'), `${p.bestSan} was the move`)
       case 'error': return row(badge('alert'), `Couldn’t check ${tried}`, `${failure} This attempt doesn’t count.`)
     }
@@ -148,20 +242,26 @@ export function puzzleScreen(): HTMLElement {
     const button = (name: IconName, text: string, onclick: () => void, kind = '') => h('button', { type: 'button', class: `button ${kind}`, onclick }, ...label(name, text))
     const answer = button('hint', 'Show answer', () => void reveal(), 'tonal')
     switch (phase) {
-      case 'ask': return [answer]
+      case 'ask': return waiting > 0 ? [answer, button('next', 'Skip', () => void skip(), 'tonal')] : [answer]
       case 'checking': return [h('button', { type: 'button', class: 'button tonal', disabled: true }, ...label('hint', 'Show answer'))]
       case 'wrong':
       case 'error': return [button('retry', 'Try again', () => setPhase('ask')), answer]
-      default: return [button('next', 'Next puzzle', () => void next().then(() => (puzzle ? title.focus({ preventScroll: true }) : undefined)))]
+      default: return [button('analyze', 'Analyze', analyze, 'tonal'), button('next', 'Next blunder', () => void next().then(() => (puzzle ? title.focus({ preventScroll: true }) : undefined)))]
     }
   }
 
+  function analyze() {
+    clearTimeout(replay)
+    play.hidden = true
+    explore.open(puzzle!)
+  }
+
   function drawBoard(p: Puzzle) {
+    clearTimeout(replay)
     // A hidden board has no size, so arrows can't be placed. The "shown" event draws it.
     if (root.hidden) return
     const chess = new Chess(p.fen)
-    const dests: Dests = new Map()
-    for (const m of chess.moves({ verbose: true })) dests.set(m.from, [...(dests.get(m.from) ?? []), m.to])
+    const dests = destsOf(chess)
     const last = p.history.at(-1)
     const shown = phase === 'ask' ? null : phase === 'revealed' ? p.bestSan : tried
     let lastMove = last ? [last.slice(0, 2) as Key, last.slice(2, 4) as Key] : undefined
@@ -169,11 +269,11 @@ export function puzzleScreen(): HTMLElement {
       const m = chess.move(shown)
       lastMove = [m.from, m.to]
     }
-    const side = p.color === 'w' ? 'white' : 'black'
+    const side = sideName(p.color)
     const config = {
       fen: chess.fen(),
       orientation: side,
-      turnColor: chess.turn() === 'w' ? 'white' : 'black',
+      turnColor: sideName(chess.turn()),
       check: chess.isCheck(),
       lastMove,
       selected: undefined,
@@ -192,57 +292,22 @@ export function puzzleScreen(): HTMLElement {
     if (phase !== 'ask') ground.stop()
     // The header can change height and move the board, so drop the cached position.
     ground.state.dom.bounds.clear()
+    position.textContent = positionText(chess)
   }
 
   async function onBoardMove(from: Key, to: Key) {
     const p = puzzle!
-    const options = new Chess(p.fen).moves({ verbose: true }).filter((m) => m.from === from && m.to === to)
-    let move = options[0]
-    if (options.length > 1) {
-      const side = p.color === 'w' ? 'white' : 'black'
-      const piece = await openDialog('sheet', 'Promote to', '', [
-        ...(['queen', 'rook', 'bishop', 'knight'] as const).map((role) => {
-          const art = document.createElement('piece')
-          art.className = `${role} ${side}`
-          return h('button', { value: role === 'knight' ? 'n' : role[0], class: 'piece-choice' }, h('span', { class: 'cg-wrap', 'aria-hidden': 'true' }, art), `${role[0]!.toUpperCase()}${role.slice(1)}`)
-        }),
-        h('button', { value: '', class: 'text-button' }, 'Cancel'),
-      ])
-      if (puzzle !== p) return
-      move = options.find((m) => m.promotion === piece)
-    }
+    const move = await boardMove(p.fen, from, to)
+    if (puzzle !== p) return
     if (move) await attempt(move)
     else setPhase('ask')
   }
 
-  function legalMove(fen: string, text: string): Move | null {
-    const move = playUci(new Chess(fen), text.toLowerCase())
-    if (move) return move
-    try {
-      return new Chess(fen).move(text)
-    } catch {
-      return null
-    }
-  }
-
-  /** A way to answer without the board, for keyboards and screen readers. */
   async function typeMove() {
     const p = puzzle!
-    const input = h('input', { id: 'typed-move', type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', autofocus: true, 'aria-describedby': 'typed-error' })
-    const error = h('p', { id: 'typed-error', class: 'field-error', role: 'alert' })
-    input.addEventListener('input', () => (error.textContent = ''))
-    const answer = openDialog('alert', 'Type a move', 'For example Nf3 or g1f3.', [
-      h('button', { type: 'button', class: 'text-button', onclick: (e: Event) => (e.target as Element).closest('dialog')!.close('') }, 'Cancel'),
-      h('button', { value: 'play', class: 'text-button strong' }, 'Play move'),
-    ], [h('div', { class: 'field' }, h('label', { for: 'typed-move' }, 'Move'), input), error])
-    input.form!.addEventListener('submit', (event) => {
-      if (legalMove(p.fen, input.value.trim())) return
-      event.preventDefault()
-      error.textContent = input.value.trim() ? `“${input.value.trim()}” isn’t a legal move here.` : 'Enter a move first.'
-      input.focus()
-    })
-    if ((await answer) !== 'play' || puzzle !== p || phase !== 'ask') return
-    await attempt(legalMove(p.fen, input.value.trim())!)
+    const move = await typedMove(p.fen)
+    if (!move || puzzle !== p || phase !== 'ask') return
+    await attempt(move)
     actions.querySelector('button')?.focus()
   }
 
@@ -282,21 +347,35 @@ export function puzzleScreen(): HTMLElement {
   }
 
   on('data', async () => {
-    // A restored backup or another tab may have solved the puzzle on screen.
+    // Another tab may have solved the puzzle on screen.
     const open = puzzle
-    if (open && (phase !== 'ask' || queue(await allPuzzles()).some((p) => p.id === open.id))) return
-    if (puzzle === open) void next()
+    const stored = open && (await allPuzzles()).find((p) => p.id === open.id)
+    if (puzzle !== open) return
+    if (open && !stored) {
+      // Its account was removed. Answering it now would save it again.
+      puzzle = null
+      explore.close()
+    } else if (stored && (phase !== 'ask' || !isSolved(stored))) return
+    void next()
   })
   on('reset', () => {
     puzzle = null
+    explore.close()
     void next()
   })
   root.addEventListener('shown', () => {
+    if (!explore.root.hidden) return explore.refresh()
+    // The choice of games was dropped on another screen, by new games or "Fix blunders".
+    if (phase === 'ask' && !practiceGames() && gamesButton.querySelector('.chosen')) return void next()
     if (puzzle) drawBoard(puzzle)
     else void next()
+    // Back to the move being shown, if a line was open.
+    player.querySelector<HTMLElement>('[aria-current]')?.click()
     // The board may have been resized while hidden.
     ground?.redrawAll()
   })
+  // Turning the phone changes how the text wraps.
+  addEventListener('resize', () => why.hasChildNodes() && makeRoom())
   void next()
   return root
 }

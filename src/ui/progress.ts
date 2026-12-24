@@ -1,6 +1,7 @@
 import { allGames, allPuzzles } from '../db'
 import { on } from '../events'
 import { recentGames } from '../insights'
+import { setPracticeGames } from '../practice'
 import { isSolved } from '../schedule'
 import type { GameRecord, Puzzle } from '../types'
 import { h, label, plural, screen } from './dom'
@@ -13,12 +14,10 @@ function solved(all: Puzzle[]): HTMLElement {
   const left = all.length - done
   const across = all.length <= 40 ? 10 : all.length <= 150 ? 15 : all.length <= 400 ? 20 : 30
   return h('section', { class: 'card solved-card' },
-    h('h2', {}, h('span', { class: 'big' }, String(done)), ' ', h('span', { class: 'detail' }, `of ${plural(all.length, 'blunder')} solved`)),
+    h('h2', {}, h('span', { class: 'big' }, String(done)), ' ', h('span', { class: 'detail' }, `of ${plural(all.length, 'blunder')} fixed`)),
     h('div', { class: 'squares', 'aria-hidden': 'true', style: `--across: ${across}` },
       ...all.map((_, i) => h('span', { class: i < done ? 'square filled' : 'square' }))),
-    left > 0
-      ? h('a', { class: 'button', href: '#puzzle' }, ...label('next', `Solve ${plural(left, 'puzzle')}`))
-      : h('p', { class: 'detail' }, 'All solved. Add more games to get new puzzles.'))
+    left > 0 && h('a', { class: 'button', href: '#puzzle', onclick: () => setPracticeGames(null) }, ...label('next', `Fix ${plural(left, 'blunder')}`)))
 }
 
 function perGame(recent: { game: GameRecord; count: number }[]): HTMLElement {
@@ -28,7 +27,7 @@ function perGame(recent: { game: GameRecord; count: number }[]): HTMLElement {
   return h('section', { class: 'card' },
     h('div', {},
       h('h2', { class: 'headline' }, `${average} ${average === '1' ? 'blunder' : 'blunders'} a game`),
-      h('p', { class: 'detail' }, `Average of your last ${recent.length} analyzed games`)),
+      h('p', { class: 'detail' }, `Last ${recent.length} games`)),
     h('div', {},
       h('ol', { class: 'bars', 'aria-label': 'Blunders in each game, oldest first' }, ...recent.map(({ game, count }) =>
         h('li', {}, h('span', { class: 'count' }, String(count)), h('span', { class: 'column', style: `--part: ${count / most}` }), h('span', { class: 'sr-only' }, ` vs ${game.opponent}, ${shortDate(game.playedAt)}`)))),
@@ -44,7 +43,7 @@ export function progressScreen(): HTMLElement {
     const recent = recentGames(games, all)
     const importLink = h('a', { class: 'button', href: '#import' }, ...label('import', all.length ? 'Add more games' : 'Import games'))
     if (!all.length) {
-      content.replaceChildren(h('p', { class: 'lead' }, 'See how many blunders you’ve solved here once you have puzzles.'), importLink)
+      content.replaceChildren(h('p', { class: 'lead' }, 'No blunders yet'), importLink)
       return
     }
     content.replaceChildren(

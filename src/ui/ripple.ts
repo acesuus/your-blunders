@@ -1,4 +1,4 @@
-const TARGETS = '.button, .text-button, .icon-button, a.row, button.row, .segmented label, .piece-choice'
+const TARGETS = '.button, .text-button, .icon-button, a.row, button.row, summary.row, .segmented label, .piece-choice'
 
 /** Material's touch ripple. State layers for hover and focus are plain CSS. */
 export function enableRipples() {

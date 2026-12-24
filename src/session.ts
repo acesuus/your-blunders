@@ -4,6 +4,7 @@ import { finishGame, pendingGames, queueGames } from './db'
 import { Engine } from './engine'
 import { emit } from './events'
 import { gameSource, ImportError, type GameSource } from './importer'
+import { setPracticeGames } from './practice'
 import type { GameRecord, Puzzle, Site } from './types'
 
 export const engine = new Engine()
@@ -20,12 +21,15 @@ export interface SessionState {
   trace: CheckedMove[]
   latest: Puzzle | null
   found: number
-  notice: { kind: 'done' | 'info' | 'error'; text: string } | null
+  /** `field` marks an error that a different username would fix. */
+  notice: { kind: 'done' | 'info' | 'error'; text: string; field?: boolean } | null
+  /** Whose games were asked for last. */
+  account: { site: Site; username: string } | null
   /** Fetched games waiting for the user's choice. Nothing is saved until they choose. */
   list: { site: Site; username: string; games: GameRecord[]; more: boolean } | null
 }
 
-export const session: SessionState = { phase: 'idle', game: 0, games: 0, move: 0, moves: 0, current: null, ply: -1, trace: [], latest: null, found: 0, notice: null, list: null }
+export const session: SessionState = { phase: 'idle', game: 0, games: 0, move: 0, moves: 0, current: null, ply: -1, trace: [], latest: null, found: 0, notice: null, account: null, list: null }
 
 let listener = () => {}
 let source: GameSource | null = null
@@ -42,7 +46,7 @@ function update(patch: Partial<SessionState>) {
 /** Fetches the latest games for the user to choose from. */
 export function startImport(site: Site, username: string) {
   run(async (signal) => {
-    update({ phase: 'fetching', list: null })
+    update({ phase: 'fetching', list: null, account: { site, username } })
     source = gameSource(site, username)
     const games = await source.next({ signal })
     markChecked(site, username)
@@ -75,6 +79,8 @@ export function analyzeChosen(ids: ReadonlySet<string>) {
     const first = list.games.find((g) => ids.has(g.id)) ?? null
     update({ phase: 'analyzing', list: null, current: first, game: 1, games: ids.size })
     source = null
+    // Puzzles from these games would stay hidden behind an earlier choice.
+    setPracticeGames(null)
     // Ask the browser not to evict puzzles when storage runs low. It may refuse, which is fine.
     void navigator.storage?.persist?.().catch(() => {})
     const queued = await queueGames(list.games.filter((g) => ids.has(g.id)))
@@ -107,16 +113,20 @@ function run(task: (signal: AbortSignal) => Promise<void>) {
   running = task(signal)
     .catch((error: unknown) => {
       if (signal.aborted) {
-        update({ notice: { kind: 'info', text: 'Stopped. Finished games are saved.' } })
+        // Stopping a fetch loses nothing, so there is nothing to say.
+        if (session.current) update({ notice: { kind: 'info', text: 'Stopped. Finished games are saved.' } })
       } else {
         if (!(error instanceof ImportError)) console.error(error)
         const text = error instanceof ImportError ? error.message : `Analysis stopped early. ${(error as Error).message} Finished games are saved.`
-        update({ notice: { kind: 'error', text } })
+        update({ notice: { kind: 'error', text, field: error instanceof ImportError && (error.code === 'unknown-user' || error.code === 'no-games') } })
       }
     })
     .then(() => {
       controller = null
+      const analyzed = session.current !== null
       update({ phase: 'idle', current: null, latest: null, trace: [] })
+      // The puzzle screen says different things during and after an analysis.
+      if (analyzed) emit('data')
     })
 }
 
@@ -141,7 +151,7 @@ async function analyze(games: GameRecord[], signal: AbortSignal) {
     release()
   }
   const n = session.found
-  const result = n === 0 ? 'No blunders found. Nicely played.' : n === 1 ? '1 blunder is now a puzzle.' : `${n} blunders are now puzzles.`
+  const result = n === 0 ? 'No blunders found. Nicely played.' : n === 1 ? '1 new blunder to fix.' : `${n} new blunders to fix.`
   update({ notice: { kind: 'done', text: `${games.length === 1 ? '1 game' : `${games.length} games`} analyzed. ${result}` } })
 }
 

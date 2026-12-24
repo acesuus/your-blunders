@@ -35,7 +35,7 @@
   .button { font-weight: 600; transition: opacity 0.1s, transform 0.15s; }
   .button:active, .icon-button:active { opacity: 0.6; }
   .text-button { font-weight: 500; color: var(--tint-text); }
-  .row:is(button, a):active { background: var(--pressed); }
+  .row:is(button, a, summary):active { background: var(--pressed); }
 
   .segmented > div { padding: 3px; border-radius: 24px; background: var(--segment); }
   .segmented label { min-height: 44px; border-radius: 22px; }
@@ -57,13 +57,13 @@
   .group h2 { padding: 0 16px 8px; font-size: 1.0625rem; font-weight: 600; }
   .rows { overflow: hidden; border-radius: var(--card-radius); background: var(--card); }
   .row { min-height: 52px; padding: 8px 16px; }
-  .row + .row::before { content: ''; position: absolute; top: 0; left: 16px; right: 16px; border-top: 0.5px solid var(--line); }
+  .row + .row::before, .row + details > .row:first-child::before { content: ''; position: absolute; top: 0; left: 16px; right: 16px; border-top: 0.5px solid var(--line); }
   .glyph { width: 30px; height: 30px; border-radius: 8px; color: #fff; background: #68686e; }
   .glyph .icon { width: 19px; height: 19px; }
-  .glyph-install, .glyph-upload, .glyph-restore { background: #1f6f4a; }
+  .glyph-install { background: #1f6f4a; }
   .glyph-trash { background: #d70015; }
   .glyph-engine { background: #0a5fd6; }
-  .row + .row::before { left: 58px; }
+  .row + .row::before, .row + details > .row:first-child::before { left: 58px; }
   .chevron .icon { width: 17px; height: 17px; }
 
   .alert { padding: 22px 16px 16px; border-radius: 34px; }
@@ -84,7 +84,7 @@
   nav a { gap: 1px; border-radius: 27px; color: var(--text); transition: background 0.2s; }
   nav a[aria-current] { color: var(--tint-text); background: color-mix(in srgb, var(--text) 8%, transparent); }
   .tab-label { font-size: 11px; font-weight: 600; letter-spacing: 0; }
-  .badge { top: -5px; left: 15px; min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 12px; line-height: 18px; }
+  .badge { top: -6px; left: 21px; min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 12px; line-height: 18px; }
 }
 @media (prefers-reduced-transparency: reduce) {
   :root[data-platform='ios'] { --glass: var(--card); }

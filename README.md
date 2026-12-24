@@ -1,8 +1,8 @@
 # Your Blunders
 
-A phone-first chess app that turns your own mistakes into puzzles. Enter a Lichess or Chess.com username and choose which games to check. Stockfish analyzes them on your device, and every blunder comes back as "You played X here. Find a better move." Solve one on the first try and it is done. Miss it and it goes to the back of the line.
+A phone-first chess app that takes you back to your own blunders to find better moves. Enter a Lichess or Chess.com username and choose which games to check. Stockfish analyzes them on your device, and every blunder comes back as "You played X here. Find a better move." Fix one on the first try and it is done. Miss it and it goes to the back of the line.
 
-It is a static site: no backend, account, API key or paid service. Puzzles are stored only in your browser.
+It is a static site: no backend, account, API key or paid service. Blunders are stored only in your browser.
 
 ## Run it locally
 
@@ -47,21 +47,25 @@ If you deploy without the workflow, set `VITE_SOURCE_URL` to your public reposit
 | Part | File |
 | --- | --- |
 | Lichess and Chess.com import | `src/importer.ts` |
+| Player profiles (picture, title, ratings) | `src/profile.ts` |
 | Stockfish worker and search queue | `src/engine.ts` |
 | Score perspective and thresholds | `src/score.ts` |
 | Blunder detection and answer checking | `src/analysis.ts` |
-| When a puzzle is asked | `src/schedule.ts` |
+| When a blunder is asked (called a puzzle in the code) | `src/schedule.ts` |
 | Why a move is good or bad | `src/explain.ts` |
-| IndexedDB storage, backup | `src/db.ts`, `src/backup.ts` |
+| Analysis board | `src/ui/explore.ts`, `src/readout.ts` |
+| IndexedDB storage | `src/db.ts` |
 | Screens | `src/ui/` |
 | Platform detection, install prompt | `src/platform.ts` |
 | iOS and Material 3 styles | `src/styles/` |
 
-- Each of your moves gets a quick search (150 ms per position) before and after the move. Drops of 0.12 or more in win chance are searched again for 700 ms, and a puzzle is saved when the confirmed drop is at least 0.20.
+- Each of your moves gets a quick search (150 ms per position) before and after the move. Drops of 0.12 or more in win chance are searched again for 700 ms, and a blunder is saved when the confirmed drop is at least 0.20.
 - Searches are limited by time, so a slower phone searches less deeply and results can differ between devices.
-- Import lists the latest 10 standard games. "Load older games" adds 10 more at a time, and up to 50 can be analyzed in one go. Nothing is saved for games that were not chosen.
+- Import lists the latest 10 standard games. "Load older games" adds 10 more at a time, and up to 50 can be analyzed in one go. Nothing is saved for games that were not chosen. The account itself is remembered, and removing it deletes its games and blunders from the device. Blunders from finished games can be fixed while the rest are analyzed.
 - Explanations are written from the moves Stockfish expects next: checkmates, pieces won or lost, attacks and pieces saved. When none of those apply, they give your win chance.
-- A puzzle solved on the first try is done and never comes back. A wrong or revealed one goes to the back of the line. Retries before moving on don't count.
+- After a blunder, "Analyze" opens a board where either side can make any move. Stockfish looks at each position in three short passes, 1.5 seconds in all, and then rests. It lists the three best lines, and tapping a move in one plays it out. Numbers are in pawns: plus is good for White. It works offline and keeps one line of moves at a time.
+- Blunders come from every analyzed game unless you choose some. Analyzing new games goes back to all of them. Skip sends a blunder to the back of the line.
+- A blunder fixed on the first try is done and never comes back. A wrong or revealed one goes to the back of the line. Retries before moving on don't count.
 - Requests go out one at a time, with a one-second pause between Chess.com monthly archives.
 - Lichess answers 404 both for unknown users and for clients it takes for crawlers, so the app checks the profile before saying a user does not exist.
 - The interface follows the device: iOS conventions on iPhone and iPad, Material 3 on Android and everything else. Both have light and dark themes. The markup is shared; the differences are in `src/styles/ios.css` and `src/styles/android.css`.

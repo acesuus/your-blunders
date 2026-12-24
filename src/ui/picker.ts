@@ -1,3 +1,4 @@
+import { positionAfter } from '../chess'
 import { chooseAfterLoading, chooseAll, MAX_BATCH } from '../choice'
 import { SITE_NAME } from '../importer'
 import { outcome } from '../outcome'
@@ -5,14 +6,37 @@ import { dayKey, daysUntil } from '../schedule'
 import { analyzeChosen, closeList, loadOlder, session } from '../session'
 import type { GameRecord } from '../types'
 import { h, label, plural } from './dom'
-import { icon } from './icons'
+import { icon, type IconName } from './icons'
 import { miniBoard } from './miniboard'
 
-function when(playedAt: number): string {
+export function dayOf(playedAt: number): string {
   const date = new Date(playedAt)
   const ago = -daysUntil(dayKey(date))
-  const day = ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: ago > 300 ? 'numeric' : undefined })
-  return `${day}, ${date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+  return ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: ago > 300 ? 'numeric' : undefined })
+}
+const timeOf = (playedAt: number) => new Date(playedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+
+export const SPEED_ICON: Record<string, IconName> = { ultrabullet: 'bullet', bullet: 'bullet', blitz: 'blitz', rapid: 'rapid', classical: 'classical', correspondence: 'daily', daily: 'daily' }
+
+/** Marks the player's king: a crown for a win, or how a loss came about. The text beside it says the same. */
+function endBadge(g: GameRecord) {
+  if (!g.result) return null
+  const sign = g.result === 'draw' ? '½' : g.result === 'win' ? icon('crown') : g.ending === 'checkmate' ? '#' : icon(g.ending === 'time' ? 'clock' : g.ending === 'resignation' ? 'flag' : 'cross')
+  return h('span', { class: `end-badge ${g.result}` }, sign)
+}
+const finalBoard = (g: GameRecord) =>
+  miniBoard(positionAfter(g.moves), g.moves.at(-1), g.color, endBadge(g), g.result === 'loss' ? g.color : g.result === 'win' ? (g.color === 'w' ? 'b' : 'w') : null)
+
+/** The result as one big word, with how it came about beside it. */
+export function resultLine(g: GameRecord) {
+  const [word, ...how] = outcome(g).split(' ')
+  return h('span', { class: `ended ${g.result ?? ''}` }, h('strong', {}, word), ' ', h('span', {}, how.join(' ')))
+}
+
+/** The kind of game, in its own colour. */
+export function speedTag(g: GameRecord) {
+  const kind = g.speed && SPEED_ICON[g.speed]
+  return kind && h('span', { class: `speed ${kind}` }, icon(kind), h('span', {}, g.speed!))
 }
 
 /** The newest game up front, ready to analyze with one tap, and earlier ones below to tick. */
@@ -52,16 +76,17 @@ export function gamePicker() {
     if (!first) return
     const g = first
     hero.replaceChildren(
-      miniBoard(g.moves, g.color),
+      finalBoard(g),
       h('div', {},
-        h('p', { class: 'outcome' }, outcome(g)),
+        resultLine(g),
         h('p', { class: 'detail' }, `vs ${g.opponent}`),
-        h('p', { class: 'detail' }, [plural(Math.ceil(g.moves.length / 2), 'move'), g.speed].filter(Boolean).join(', ')),
-        h('p', { class: 'detail' }, when(g.playedAt))),
+        h('p', { class: 'detail' }, plural(Math.ceil(g.moves.length / 2), 'move')),
+        h('p', { class: 'detail' }, `${dayOf(g.playedAt)}, ${timeOf(g.playedAt)}`),
+        speedTag(g)),
     )
   }
 
-  function row(g: GameRecord) {
+  function tile(g: GameRecord) {
     const isDone = done.has(g.id)
     const box = h('input', { type: 'checkbox', disabled: isDone })
     box.addEventListener('change', () => {
@@ -71,12 +96,10 @@ export function gamePicker() {
     })
     if (!isDone) boxes.set(g.id, box)
     return h('li', {}, h('label', { class: `pick ${isDone ? 'analyzed' : ''}` },
-      box, miniBoard(g.moves, g.color),
-      h('span', { class: 'row-text' },
-        h('span', { class: 'opponent' }, g.opponent),
-        h('span', { class: `detail ${g.result === 'loss' ? 'lost' : ''}` }, outcome(g)),
-        h('span', { class: 'detail' }, isDone ? 'Already analyzed' : when(g.playedAt))),
-      h('span', { class: 'tick', 'aria-hidden': 'true' }, icon('check'))))
+      box, finalBoard(g),
+      h('span', { class: 'about' }, resultLine(g), h('span', { class: 'tick', 'aria-hidden': 'true' }, icon('pawn'))),
+      h('span', { class: 'detail opponent' }, `vs ${g.opponent}`),
+      h('span', { class: 'about foot' }, speedTag(g), h('span', { class: 'date' }, isDone ? 'Analyzed' : dayOf(g.playedAt)))))
   }
 
   function choose(next: Set<string>) {
@@ -93,7 +116,7 @@ export function gamePicker() {
     if (first) {
       const included = chosen.has(first.id)
       heroButton.classList.toggle('tonal', chosen.size > 0)
-      heroButton.replaceChildren(...(!chosen.size ? [h('span', {}, 'Analyze this game')] : included ? label('check', 'Included') : [h('span', {}, 'Include this game')]))
+      heroButton.replaceChildren(...(!chosen.size ? [h('span', {}, 'Analyze this game')] : included ? label('pawn', 'Included') : [h('span', {}, 'Include this game')]))
       if (chosen.size) heroButton.setAttribute('aria-pressed', String(included))
       else heroButton.removeAttribute('aria-pressed')
       heroButton.disabled = full && !included
@@ -126,14 +149,14 @@ export function gamePicker() {
       done = analyzed
       if (opened || (first && done.has(first.id))) first = list.games.find((g) => !done.has(g.id)) ?? null
       boxes.clear()
-      rows.replaceChildren(...list.games.filter((g) => g !== first).map(row))
+      rows.replaceChildren(...list.games.filter((g) => g !== first).map(tile))
       drawHero()
       const next = opened ? new Set<string>() : new Set([...chosen].filter((id) => !done.has(id)))
       listed = list.games
       choose(next)
     } else if (list.games !== listed) {
       const next = chooseAfterLoading(chosen, listed, list.games, done)
-      rows.append(...list.games.slice(listed.length).map(row))
+      rows.append(...list.games.slice(listed.length).map(tile))
       listed = list.games
       choose(next)
     }

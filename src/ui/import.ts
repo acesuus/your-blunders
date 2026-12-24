@@ -1,15 +1,16 @@
-import { accountsIn, loadChecked, loadLastUser, saveLastUser, type Account } from '../accounts'
-import { allGames } from '../db'
-import { on } from '../events'
+import { accountsIn, forgetAccount, keyOf, loadChecked, loadLastUser, loadProfiles, saveLastUser, saveProfile, type Account } from '../accounts'
+import { allGames, allPuzzles, deleteAccount } from '../db'
+import { emit, on } from '../events'
 import { normalizeUsername, SITE_NAME } from '../importer'
-import { platform } from '../platform'
-import { dayKey, daysUntil } from '../schedule'
+import { isInstalled, platform } from '../platform'
+import { fetchProfile } from '../profile'
+import { ago } from '../schedule'
 import { onSession, resumeAnalysis, session, skipPending, startImport, stop } from '../session'
 import type { Site } from '../types'
 import { analyzingView } from './analyzing'
-import { h, label, plural, screen } from './dom'
+import { confirmDanger, h, label, plural, screen, toast } from './dom'
 import { icon } from './icons'
-import { gamePicker } from './picker'
+import { gamePicker, SPEED_ICON } from './picker'
 
 export function importScreen(): HTMLElement {
   const saved = loadLastUser()
@@ -36,7 +37,6 @@ export function importScreen(): HTMLElement {
     fieldError,
     h('button', { class: 'button' }, ...label('search', 'Find my blunders')),
     cancel,
-    h('p', { class: 'footer' }, 'Analysis runs on this device. Your username is sent only to the site you pick.'),
   )
 
   input.addEventListener('input', () => setFieldError(''))
@@ -63,8 +63,9 @@ export function importScreen(): HTMLElement {
 
   // While the games are being fetched there is nothing to show yet, only that it's working.
   const stopFetch = h('button', { class: 'button tonal', type: 'button', onclick: () => void stop() }, 'Stop')
+  const fetchTitle = h('h2', { class: 'headline', role: 'status' })
   const fetching = h('section', { class: 'card', 'aria-label': 'Import' },
-    h('h2', { class: 'headline', role: 'status' }, 'Getting your games…'),
+    fetchTitle,
     h('div', { class: 'progress waiting', 'aria-hidden': 'true' }, h('span')),
     stopFetch)
   const analyzing = analyzingView()
@@ -72,14 +73,18 @@ export function importScreen(): HTMLElement {
   const notice = h('div', { 'aria-live': 'polite' })
   const resume = h('div')
   const lead = h('p', { class: 'lead' })
-  const step123 = (title: string, detail: string) => h('li', {}, h('div', {}, h('p', { class: 'headline' }, title), h('p', { class: 'detail' }, detail)))
+  const step123 = (title: string) => h('li', {}, h('p', { class: 'headline' }, title))
   const intro = h('ol', { class: 'card steps' },
-    step123('Choose your games', 'One, a few or a whole batch'),
-    step123('Stockfish finds your blunders', 'On this device, in a few minutes'),
-    step123('Solve them as puzzles', 'Find the move you missed'))
+    step123('Choose your games'),
+    step123('Stockfish finds your blunders'),
+    step123('You find better moves'))
   const list = h('div', { class: 'stack' })
+  /** Safari deletes a site's data after 7 days of use without a visit. Apps on the Home Screen are kept, but start with their own empty storage. */
+  const atRisk = platform === 'ios' && !isInstalled()
+  const warning = h('div')
   const picker = gamePicker()
-  const root = screen('Import', lead, notice, resume, fetching, analyzing.root, picker.root, list, intro, form)
+  const root = screen('Import', lead, notice, resume, fetching, analyzing.root, picker.root, list, intro, form, warning)
+  root.classList.add('import')
   const heading = root.querySelector('h1')!
   const topBar = root.querySelector<HTMLElement>('.bar')!
   topBar.append(picker.cancel)
@@ -95,14 +100,49 @@ export function importScreen(): HTMLElement {
   }
 
   function accountCard(a: Account, main: boolean) {
-    const days = a.checkedAt === null ? null : -daysUntil(dayKey(new Date(a.checkedAt)))
-    const status = days === null ? plural(a.games, 'game') : `checked ${days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`}`
+    const checked = a.checkedAt === null ? '' : `, checked ${ago(a.checkedAt)}`
+    const puzzles = !a.puzzles ? '' : a.unsolved ? `${plural(a.unsolved, 'blunder')} to fix` : 'All blunders fixed'
+    const profile = loadProfiles()[keyOf(a.site, a.username)]
+    const avatar = h('span', { class: 'avatar', 'aria-hidden': 'true' }, a.username[0]!.toUpperCase())
+    // The letter stays when the picture can't load, for example offline.
+    if (profile?.picture) {
+      const picture = h('img', { src: profile.picture, alt: '', referrerpolicy: 'no-referrer', onload: () => avatar.replaceChildren(picture) })
+    }
+    const ratings = Object.entries(profile?.ratings ?? {}).flatMap(([speed, rating]) => {
+      const kind = SPEED_ICON[speed]
+      return kind ? [h('li', { class: `speed ${kind}` }, icon(kind), h('strong', {}, String(rating)), h('span', {}, speed === 'correspondence' ? 'daily' : speed))] : []
+    })
     return h('section', { class: 'card' },
       h('div', { class: 'account' },
-        h('span', { class: 'avatar', 'aria-hidden': 'true' }, a.username[0]!.toUpperCase()),
-        h('div', {}, h('h2', { class: 'headline' }, a.username), h('p', { class: 'detail' }, `${SITE_NAME[a.site]}, ${status}`))),
+        avatar,
+        h('div', {}, h('h2', { class: 'headline' }, profile?.title && h('span', { class: 'player-title' }, `${profile.title} `), a.username), h('p', { class: 'detail' }, `${SITE_NAME[a.site]}${checked}`), h('p', { class: 'detail' }, puzzles && h('strong', {}, puzzles), puzzles && ', ', a.games ? plural(a.games, 'game') : 'No games analyzed yet')),
+        h('button', { type: 'button', class: 'icon-button', 'aria-label': `Remove ${a.username} on ${SITE_NAME[a.site]}`, onclick: () => void remove(a) }, icon('trash'))),
+      ratings.length > 0 && h('ul', { class: 'ratings', 'aria-label': 'Ratings' }, ...ratings),
       h('button', { type: 'button', class: `button ${main ? '' : 'tonal'}`, onclick: () => startImport(a.site, a.username) },
         h('span', {}, 'Check for new games'), h('span', { class: 'sr-only' }, ` from ${a.username} on ${SITE_NAME[a.site]}`)))
+  }
+
+  async function remove(a: Account) {
+    const site = SITE_NAME[a.site]
+    const data = a.games ? `This deletes its ${plural(a.games, 'game')} and ${plural(a.puzzles, 'blunder')} from this device, with your progress on them. You can’t undo it.` : 'It has no saved games or blunders.'
+    if (!(await confirmDanger(`Remove ${a.username}?`, `${data} Your account on ${site} isn’t affected.`, 'Remove', 'Cancel'))) return
+    try {
+      await deleteAccount(a.site, a.username)
+    } catch (error) {
+      return toast(`Couldn’t remove ${a.username}. ${(error as Error).message}`)
+    }
+    forgetAccount(a.site, a.username)
+    session.notice = null
+    input.value = ''
+    emit('data')
+    await load()
+    keepFocus()
+    toast(`${a.username} removed.`)
+  }
+
+  /** Focus falls off the page when the button that had it goes away. A screen reader would start over from the top. */
+  function keepFocus() {
+    if (!root.hidden && !(document.activeElement as HTMLElement | null)?.offsetParent) heading.focus({ preventScroll: true })
   }
 
   function render() {
@@ -113,16 +153,17 @@ export function importScreen(): HTMLElement {
     const wasPicking = !picker.root.hidden
     picker.root.hidden = !picking
     picker.update(analyzed)
-    heading.textContent = picking ? picker.title() : first && !busy ? 'Learn from your blunders' : 'Import'
-    lead.hidden = first && !busy && !picking
-    lead.textContent = picking ? picker.lead() : busy || adding ? 'Turn the mistakes in your games into puzzles.' : 'Your saved accounts'
+    heading.textContent = picking ? picker.title() : adding && !busy ? 'Add an account' : first && !busy ? 'Learn from your blunders' : 'Import'
+    lead.hidden = !picking
+    lead.textContent = picker.lead()
     const replaying = busy && Boolean(s.current)
     const wasReplaying = !analyzing.root.hidden
     analyzing.root.hidden = !replaying
     topBar.hidden = heading.hidden = replaying
-    if (replaying) lead.hidden = true
     fetching.hidden = !busy || replaying
     stopFetch.disabled = s.phase === 'stopping'
+    const asked = s.account && `Getting ${s.account.username}’s games…`
+    if (asked && fetchTitle.textContent !== asked) fetchTitle.textContent = asked
     analyzing.update()
     if (replaying !== wasReplaying && !root.hidden) {
       scrollTo(0, 0)
@@ -132,30 +173,38 @@ export function importScreen(): HTMLElement {
     form.hidden = busy || picking || !(first || adding)
     cancel.hidden = first
     list.hidden = busy || picking || first || adding
+    warning.hidden = !atRisk || busy || picking || adding
+    if (!warning.hidden) warning.replaceChildren(h('section', { class: 'card notice info' }, h('div', {},
+      h('h2', { class: 'headline' }, first ? 'Add to Home Screen first' : 'Keep your progress safe'),
+      h('p', { class: 'detail' }, first
+        ? 'Tap Share, then Add to Home Screen. In a browser tab, your progress can be deleted after a week without a visit.'
+        : 'In a browser tab, it can be deleted after a week without a visit. Tap Share, then Add to Home Screen, and import your games again there.'))))
     // Until the stored games are read, it isn't known which of these to show.
     if (!accounts) heading.textContent = 'Import'
-    if (!accounts) lead.hidden = intro.hidden = form.hidden = true
+    if (!accounts) intro.hidden = warning.hidden = form.hidden = true
     if (picking !== wasPicking && !root.hidden) {
       scrollTo(0, 0)
       heading.focus({ preventScroll: true })
     }
 
+    // A name that doesn't work is explained at the field, the rest above.
+    const atField = Boolean(s.notice?.field) && !form.hidden
     notice.replaceChildren()
     // The game list shows its own errors, next to the button that caused them.
-    if (s.notice && !busy && !picking) {
+    if (s.notice && !busy && !picking && !atField) {
       notice.append(
-        h('div', { class: `card notice ${s.notice.kind}` }, h('div', { class: 'notice-text' }, icon(s.notice.kind === 'error' ? 'alert' : s.notice.kind === 'done' ? 'solved' : 'info'), h('p', {}, s.notice.text)), s.found > 0 && h('a', { class: 'button', href: '#puzzle' }, ...label('next', 'Solve puzzles'))),
+        h('div', { class: `card notice ${s.notice.kind}` }, h('div', { class: 'notice-text' }, icon(s.notice.kind === 'error' ? 'alert' : s.notice.kind === 'info' ? 'info' : s.found ? 'puzzleOn' : 'crown'), s.notice.kind === 'done' ? h('p', { class: 'headline' }, s.found ? plural(s.found, 'new blunder') : 'No blunders found') : h('p', {}, s.notice.text)), s.found > 0 && h('a', { class: 'button', href: '#puzzle' }, ...label('next', 'Fix blunders'))),
       )
     }
     resume.replaceChildren()
     if (pending && !busy && !picking && !adding) {
       resume.append(
-        h('div', { class: 'card notice info' }, h('p', {}, `${plural(pending, 'game')} still to analyze. This works offline.`),
+        h('div', { class: 'card notice info' }, h('p', { class: 'headline' }, `${plural(pending, 'game')} still to analyze`),
           h('button', { class: 'button tonal', type: 'button', onclick: resumeAnalysis }, 'Continue analysis'),
           h('button', { class: 'button plain', type: 'button', onclick: () => void skipPending() }, `Skip ${pending === 1 ? 'it' : 'them'}`)),
       )
     }
-    // One main button at a time: after an import that is "Solve puzzles".
+    // One main button at a time: after an import that is "Fix blunders".
     const solveFirst = Boolean(s.notice && s.found)
     list.replaceChildren(
       ...(accounts ?? []).map((a, i) => accountCard(a, i === 0 && !solveFirst)),
@@ -164,24 +213,62 @@ export function importScreen(): HTMLElement {
   }
 
   async function load() {
-    const games = await allGames()
+    const [games, puzzles] = await Promise.all([allGames(), allPuzzles()])
     analyzed = new Set(games.filter((g) => g.status === 'done').map((g) => g.id))
     pending = games.filter((g) => g.status === 'pending').length
-    accounts = accountsIn(games, loadChecked())
+    const profiles = loadProfiles()
+    accounts = accountsIn(games, loadChecked(), puzzles).map((a) => ({ ...a, username: profiles[keyOf(a.site, a.username)]?.name ?? a.username }))
     if (session.phase === 'idle') render()
+    void updateProfiles()
+  }
+
+  /** Gets a profile the first time and after each check for new games. It's an extra, so a failure stays quiet until the next check or visit. */
+  const asked = new Set<string>()
+  let updating = false
+  async function updateProfiles() {
+    if (updating || !navigator.onLine) return
+    updating = true
+    for (const a of accounts ?? []) {
+      const key = keyOf(a.site, a.username)
+      const visit = `${key} ${a.checkedAt}`
+      const known = loadProfiles()[key]
+      if (asked.has(visit) || (known && known.at >= (a.checkedAt ?? 0))) continue
+      asked.add(visit)
+      const profile = await fetchProfile(a.site, a.username).catch(() => null)
+      // The account may have been removed in the meantime.
+      const account = accounts?.find((other) => keyOf(other.site, other.username) === key)
+      if (!profile || !account || profile.name.toLowerCase() !== account.username.toLowerCase()) continue
+      saveProfile(a.site, a.username, profile)
+      account.username = profile.name
+      if (session.phase === 'idle' && !session.list) render()
+    }
+    updating = false
   }
 
   let wasBusy = false
   onSession(() => {
     const busy = session.phase !== 'idle'
     const ended = wasBusy && !busy
+    const began = busy && !wasBusy
     wasBusy = busy
     // Moves arrive several times a second, and only the replay changes with them.
     if (busy && session.current && !analyzing.root.hidden) return analyzing.update()
-    if (!ended) return busy || !session.list ? render() : undefined
+    if (!ended) {
+      if (busy || !session.list) render()
+      if (began && !session.list) keepFocus()
+      return
+    }
+    // They may be solving puzzles by now.
+    if (root.hidden && session.notice) toast(session.notice.text)
     // After an error the form stays open, so a mistyped name can be corrected.
     if (session.notice?.kind !== 'error') adding = false
-    void load()
+    void load().then(() => {
+      if (session.phase !== 'idle' || session.list) return
+      if (session.notice?.field && !form.hidden) {
+        setFieldError(session.notice.text)
+        if (!root.hidden) input.focus()
+      } else keepFocus()
+    })
   })
   on('data', () => session.phase === 'idle' && void load())
   on('reset', () => {

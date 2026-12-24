@@ -47,6 +47,18 @@ describe('explanations', () => {
     expect(whyBad(outcome('e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5', 'a6', 'Nxf7', drop), calm, true)).toMatch(/^lets White play Nxf7/)
     expect(whyBad(outcome('e4 d5 exd5 Qxd5', 'a3', 'Qxg2', drop), calm, true)).not.toMatch(/attacking/)
   })
+  it('shows the moves behind a claim, and stops where the claim does', () => {
+    const line = (o: ReturnType<typeof outcome>) => o.line.map((m) => m.san).join(' ')
+    expect(line(outcome(start, 'Nxe5', 'Nxe5 d4 Nc6 d5 Nb4'))).toBe('Nxe5 Nxe5 d4 Nc6')
+    expect(line(outcome(start, 'Bb5', 'a6 Ba4 Nf6 O-O'))).toBe('Bb5 a6 Ba4 Nf6 O-O')
+    expect(line(outcome('f3 e5', 'g4', 'Qh4#', { type: 'mate', value: 1 }))).toBe('g4 Qh4#')
+  })
+  it('does not show the answer inside the moves of a wrong try', async () => {
+    const history = uci(start)
+    const engine: Evaluator = { evaluate: async (moves) => ({ score: { type: 'cp', value: 0 }, best: 'a7a6', line: moves.at(-1) === 'a2a3' ? ['a7a6', 'f1b5'] : ['a7a6'] }) }
+    const p = { id: 'x', history, playedUci: 'a2a3', playedSan: 'a3', bestUci: 'f1b5', bestSan: 'Bb5', winBefore: 1, winAfter: 0.4 } as Puzzle
+    expect((await new Explainer(engine).explain(p, 'a2a3', false))[0]!.line.map((m) => m.san)).toEqual(['a3', 'a6'])
+  })
   it('gives nothing away while the player can still try', async () => {
     const history = uci(start)
     const engine: Evaluator = { evaluate: async (moves) => ({ score: { type: 'mate', value: moves.at(-1) === 'f1b5' ? -2 : 5 }, best: 'a7a6', line: ['a7a6'] }) }

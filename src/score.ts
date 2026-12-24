@@ -28,3 +28,6 @@ export function parseInfoScore(line: string): Score | null {
   const m = /\bscore (cp|mate) (-?\d+)/.exec(line)
   return m ? { type: m[1] as 'cp' | 'mate', value: Number(m[2]) } : null
 }
+
+/** Which of the engine's lines an info line is about: 1 is the best. */
+export const parseRank = (line: string) => Number(/\bmultipv (\d+)/.exec(line)?.[1] ?? 1)

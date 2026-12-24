@@ -2,8 +2,11 @@ import { Chessground } from '@lichess-org/chessground'
 import type { Api } from '@lichess-org/chessground/api'
 import type { Key } from '@lichess-org/chessground/types'
 import { positionAfter } from '../chess'
+import { allPuzzles } from '../db'
+import { on } from '../events'
+import { isSolved } from '../schedule'
 import { session, stop } from '../session'
-import { h, plural } from './dom'
+import { h, label, plural } from './dom'
 
 /** How long the board rests on a blunder, so it can be seen before the replay moves on. */
 const HOLD_MS = 1500
@@ -32,6 +35,8 @@ export function analyzingView() {
   const found = h('span', { class: 'found' })
   const fill = h('span')
   const bar = h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Analysis progress', 'aria-valuemin': 0, 'aria-valuemax': 100 }, fill)
+  const keepOpen = h('p', { class: 'detail keep-open' }, 'Keep the app open')
+  const solve = h('a', { class: 'text-button solve-now', href: '#puzzle' })
   const root = h('div', { class: 'analyzing' },
     h('div', { class: 'bar inline' }, title, stopButton),
     board,
@@ -39,13 +44,22 @@ export function analyzingView() {
     graph,
     h('div', { class: 'between' }, moves, found),
     bar,
-    h('p', { class: 'detail keep-open' }, 'Keep the app open until this is done.'))
+    keepOpen, solve)
 
   let ground: Api | null = null
   let shown = ''
   let holdUntil = 0
   let timer = 0
   let marked: unknown = null
+  let unsolved = 0
+
+  async function count() {
+    unsolved = (await allPuzzles()).filter((p) => !isSolved(p)).length
+    if (session.current) update()
+  }
+  on('data', count)
+  on('reset', count)
+  void count()
 
   function removeBoard() {
     clearTimeout(timer)
@@ -130,6 +144,12 @@ export function analyzingView() {
     bar.setAttribute('aria-valuenow', String(Math.round(done * 100)))
     // One game needs no second bar: the graph already fills up from left to right.
     bar.classList.toggle('sr-only', s.games === 1)
+    // Not during the first game, when the advice to keep the app open matters more.
+    const ready = s.game > 1 && unsolved > 0
+    keepOpen.hidden = ready
+    solve.hidden = !ready
+    const offer = `Fix ${plural(unsolved, 'blunder')} while you wait`
+    if (ready && solve.textContent !== offer) solve.replaceChildren(...label('next', offer))
     drawGraph()
     drawBoard()
   }

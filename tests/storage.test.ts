@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createBackup, parseBackup } from '../src/backup'
-import { allGames, allPuzzles, deleteAll, finishGame, mergeBackup, pendingGames, queueGames, savePuzzle } from '../src/db'
+import { allGames, allPuzzles, deleteAccount, deleteAll, finishGame, pendingGames, queueGames } from '../src/db'
 import type { GameRecord, Puzzle } from '../src/types'
 
 const game: GameRecord = {
@@ -32,20 +31,13 @@ describe('storage', () => {
     await queueGames([], [game.id, other.id])
     expect((await allGames()).map((g) => g.id)).toEqual([game.id])
   })
-  it('round-trips a backup and keeps the newer review', async () => {
-    const newer = { ...puzzle, stage: 2, lastReviewed: 100 }
-    const backup = parseBackup(JSON.stringify(createBackup([game], [puzzle])))
-    await mergeBackup(backup.games, backup.puzzles)
-    expect(await allGames()).toEqual([game])
-    await savePuzzle(newer)
-    await mergeBackup(backup.games, backup.puzzles)
-    expect(await allPuzzles()).toEqual([newer])
-  })
-  it('refuses damaged or unsafe files', () => {
-    const file = (p: object, g: object = {}) => JSON.stringify(createBackup([{ ...game, ...g }], [{ ...puzzle, ...p }]))
-    expect(() => parseBackup(file({}))).not.toThrow()
-    for (const bad of ['nope', 'null', '{}', file({ url: 'javascript:alert(1)' }), file({ bestUci: 'g1g5' }), file({ fen: 'x' }), file({ stage: -1 }), file({ playedSan: '<img>' }), file({}, { moves: ['e2e5'] })]) {
-      expect(() => parseBackup(bad), bad.slice(0, 40)).toThrow()
-    }
+  it('removes one account with its puzzles and leaves the others alone', async () => {
+    const others = [{ ...game, id: 'chesscom:live/1:w', site: 'chesscom' as const }, { ...game, id: 'lichess:def:w', username: 'me2' }]
+    const theirs = others.map((g) => ({ ...puzzle, id: `${g.id}:2`, gameId: g.id }))
+    await finishGame(game, [puzzle])
+    for (const [i, g] of others.entries()) await finishGame(g, [theirs[i]!])
+    await deleteAccount('lichess', 'ME')
+    expect((await allGames()).map((g) => g.id).sort()).toEqual(others.map((g) => g.id).sort())
+    expect((await allPuzzles()).map((p) => p.id).sort()).toEqual(theirs.map((p) => p.id).sort())
   })
 })

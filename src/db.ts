@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { GameRecord, Puzzle } from './types'
+import { keyOf } from './accounts'
+import type { GameRecord, Puzzle, Site } from './types'
 
 interface Schema extends DBSchema {
   games: { key: string; value: GameRecord }
@@ -54,19 +55,12 @@ export async function finishGame(game: GameRecord, puzzles: Puzzle[]): Promise<v
   await tx.done
 }
 
-/** Adds backup data. For anything stored twice, the more recently reviewed puzzle wins. */
-export async function mergeBackup(games: GameRecord[], puzzles: Puzzle[]): Promise<void> {
+/** Deletes one account's games and their puzzles, all or nothing. */
+export async function deleteAccount(site: Site, username: string): Promise<void> {
   const tx = (await db()).transaction(['games', 'puzzles'], 'readwrite')
-  const gameStore = tx.objectStore('games')
-  const puzzleStore = tx.objectStore('puzzles')
-  for (const g of games) {
-    const mine = await gameStore.get(g.id)
-    if (mine?.status !== 'done') await gameStore.put(g)
-  }
-  for (const p of puzzles) {
-    const mine = await puzzleStore.get(p.id)
-    if (!mine || (p.lastReviewed ?? 0) > (mine.lastReviewed ?? 0)) await puzzleStore.put(p)
-  }
+  const gone = new Set((await tx.objectStore('games').getAll()).filter((g) => keyOf(g.site, g.username) === keyOf(site, username)).map((g) => g.id))
+  for (const id of gone) await tx.objectStore('games').delete(id)
+  for (const p of await tx.objectStore('puzzles').getAll()) if (gone.has(p.gameId)) await tx.objectStore('puzzles').delete(p.id)
   await tx.done
 }
 

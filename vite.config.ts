@@ -11,7 +11,7 @@ export default defineConfig({
       manifest: {
         name: 'Your Blunders',
         short_name: 'Blunders',
-        description: 'Turn your own chess mistakes into puzzles.',
+        description: 'Go back to your own chess blunders and find better moves.',
         lang: 'en',
         start_url: './',
         scope: './',
@@ -22,14 +22,14 @@ export default defineConfig({
         // Reopen the running app instead of starting a second copy.
         launch_handler: { client_mode: 'navigate-existing' },
         shortcuts: [
-          { name: 'Solve puzzles', url: './#puzzle', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'Fix blunders', url: './#puzzle', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
           { name: 'Import games', url: './#import', icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] },
         ],
         // Android shows these in its install sheet.
         screenshots: [
-          { src: 'screenshots/puzzle.png', sizes: '824x1830', type: 'image/png', form_factor: 'narrow', label: 'Solving a puzzle from your own game' },
-          { src: 'screenshots/import.png', sizes: '824x1830', type: 'image/png', form_factor: 'narrow', label: 'Importing games from Lichess or Chess.com' },
-          { src: 'screenshots/progress.png', sizes: '824x1830', type: 'image/png', form_factor: 'narrow', label: 'Puzzles due, saved and solved' },
+          { src: 'screenshots/puzzle.png', sizes: '824x1830', type: 'image/png', form_factor: 'narrow', label: 'Fixing a blunder from your own game' },
+          { src: 'screenshots/import.png', sizes: '824x1830', type: 'image/png', form_factor: 'narrow', label: 'Choosing games to check from Lichess or Chess.com' },
+          { src: 'screenshots/progress.png', sizes: '824x1830', type: 'image/png', form_factor: 'narrow', label: 'Blunders found and fixed' },
         ],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },

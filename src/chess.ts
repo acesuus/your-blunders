@@ -39,7 +39,7 @@ export function finishedWinChance(chess: Chess): number | null {
   return chess.isDraw() ? 0.5 : null
 }
 
-/** Links come from an API or a backup file, so only accept the two sites we know. */
+/** Links come from an API, so only accept the two sites we know. */
 export function isGameUrl(url: unknown, site: Site): url is string {
   if (typeof url !== 'string') return false
   try {

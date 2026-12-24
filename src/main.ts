@@ -16,7 +16,7 @@ import { puzzleScreen } from './ui/puzzle'
 import { enableRipples } from './ui/ripple'
 import { settingsScreen } from './ui/settings'
 
-const LABELS = { puzzle: 'Puzzles', import: 'Import', progress: 'Progress', settings: 'Settings' }
+const LABELS = { puzzle: 'Blunders', import: 'Import', progress: 'Progress', settings: 'Settings' }
 type Tab = keyof typeof LABELS
 const TABS = Object.keys(LABELS) as Tab[]
 const START: Tab = 'puzzle'
@@ -101,7 +101,7 @@ async function start() {
   const updateBadge = async () => {
     const n = await due()
     badge.hidden = !n
-    badge.replaceChildren(n > 99 ? '99+' : String(n), h('span', { class: 'sr-only' }, ' to solve'))
+    badge.replaceChildren(n > 99 ? '99+' : String(n), h('span', { class: 'sr-only' }, ' to fix'))
     // Shows on the app icon where the system allows it.
     void (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {})
   }
@@ -120,6 +120,6 @@ if (platform === 'android') enableRipples()
 start().catch((error: unknown) => {
   console.error(error)
   document.querySelector('#app')!.replaceChildren(
-    h('main', {}, h('section', { class: 'screen' }, h('h1', { class: 'large-title' }, 'Couldn’t open your puzzles'), h('p', {}, 'This browser is blocking local storage. Leave private browsing or allow site data, then reload.'))),
+    h('main', {}, h('section', { class: 'screen' }, h('h1', { class: 'large-title' }, 'Couldn’t open your blunders'), h('p', {}, 'This browser is blocking local storage. Leave private browsing or allow site data, then reload.'))),
   )
 })
